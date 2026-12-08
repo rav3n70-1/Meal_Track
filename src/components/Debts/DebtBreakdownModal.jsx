@@ -7,13 +7,17 @@ import {
     DollarSign,
     Calendar,
     ChevronDown,
-    ChevronUp
+    ChevronUp,
+    Download
 } from 'lucide-react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import { getDisplayName } from '../../utils/displayName';
 import { useAuth } from '../../context/AuthContext';
+import { useHousehold } from '../../context/HouseholdContext';
+import { generateMemberDebtStatementPdf } from '../../utils/exportData';
+import toast from 'react-hot-toast';
 
 const DebtBreakdownModal = ({
     isOpen,
@@ -26,8 +30,18 @@ const DebtBreakdownModal = ({
     currentUserId
 }) => {
     const [expandedDebtId, setExpandedDebtId] = useState(null);
+    const { household } = useHousehold();
 
     if (!member) return null;
+
+    const handleExportMemberDebtPdf = () => {
+        try {
+            generateMemberDebtStatementPdf(member, debts, expenses, members, household?.name);
+            toast.success(`Debt statement PDF generated for ${getDisplayName(member)}`);
+        } catch (error) {
+            toast.error(error.message || 'Failed to generate debt statement PDF');
+        }
+    };
 
     // Filter debts involving this member
     const memberDebts = debts.filter(d =>
@@ -132,18 +146,28 @@ const DebtBreakdownModal = ({
         >
             <div className="space-y-6">
                 {/* Summary Header */}
-                <div className="flex items-center gap-4 p-4 bg-accent rounded-xl">
-                    {member.photoURL ? (
-                        <img src={member.photoURL} alt={member.name} className="w-16 h-16 rounded-full" />
-                    ) : (
-                        <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-2xl font-bold text-primary">
-                            {getDisplayName(member).charAt(0)}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-accent rounded-xl">
+                    <div className="flex items-center gap-4">
+                        {member.photoURL ? (
+                            <img src={member.photoURL} alt={member.name} className="w-16 h-16 rounded-full" />
+                        ) : (
+                            <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center text-2xl font-bold text-primary">
+                                {getDisplayName(member).charAt(0)}
+                            </div>
+                        )}
+                        <div>
+                            <h3 className="text-xl font-bold">{getDisplayName(member)}</h3>
+                            <p className="text-sm text-muted-foreground">{member.email}</p>
                         </div>
-                    )}
-                    <div>
-                        <h3 className="text-xl font-bold">{getDisplayName(member)}</h3>
-                        <p className="text-sm text-muted-foreground">{member.email}</p>
                     </div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleExportMemberDebtPdf}
+                        icon={<Download size={16} />}
+                    >
+                        Export PDF
+                    </Button>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

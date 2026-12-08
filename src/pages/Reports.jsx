@@ -14,12 +14,13 @@ import { calculateBalances, filterExpensesByDate, getExpenseStats, getContributi
 import { getDisplayName } from '../utils/displayName';
 // Exports removed per requirement
 import { calculateDebts } from '../utils/calculations';
+import { generateFinancialReportPdf } from '../utils/exportData';
 import Loading from '../components/ui/Loading';
 import toast from 'react-hot-toast';
 
 const Reports = () => {
-  const { expenses, members, debts, loading, getUserRole } = useHousehold();
-  const { rentBills } = useRentBills();
+  const { household, expenses, members, debts, loading, getUserRole } = useHousehold();
+  const { rentBills, rentBillMembers } = useRentBills();
   const [dateRange, setDateRange] = useState('all');
 
   // Filter expenses by date range
@@ -67,8 +68,8 @@ const Reports = () => {
     const unpaidAmount = totalAmount - paidAmount;
     // Per-member totals from memberCategoryAmounts and payments
     const perMember = {};
-    members.forEach(m => {
-      perMember[m.uid] = { name: m.name || m.email, total: 0, paid: 0 };
+    [...members, ...rentBillMembers].forEach(m => {
+      perMember[m.uid] = { name: getDisplayName(m), total: 0, paid: 0 };
     });
     rentBills.forEach(bill => {
       const mca = bill.memberCategoryAmounts || {};
@@ -85,9 +86,36 @@ const Reports = () => {
       });
     });
     return { totalAmount, paidAmount, unpaidAmount, perMember };
-  }, [rentBills, members]);
+  }, [rentBills, members, rentBillMembers]);
 
-  // Export actions removed
+  const dateRangeLabelMap = {
+    all: 'All Time',
+    week: 'Last 7 Days',
+    month: 'Last 30 Days',
+    year: 'Last Year'
+  };
+
+  const handleExportReportPdf = () => {
+    try {
+      generateFinancialReportPdf({
+        householdName: household?.name || 'Household',
+        dateRangeLabel: dateRangeLabelMap[dateRange] || 'All Time',
+        stats,
+        grandTotal,
+        filteredExpenses,
+        memberBalances,
+        contributions: contributionsForChart,
+        rentSummary,
+        rentBills,
+        debts,
+        members,
+        allRentMembers: rentBillMembers
+      });
+      toast.success('Financial report PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate financial report PDF');
+    }
+  };
 
   if (loading) {
     return (
@@ -115,7 +143,13 @@ const Reports = () => {
               Detailed analytics and expense reports
             </p>
           </div>
-        {/* Export buttons removed */}
+          <Button
+            variant="outline"
+            onClick={handleExportReportPdf}
+            icon={<Download size={18} />}
+          >
+            Export PDF Report
+          </Button>
         </div>
 
         {/* Date Range Filter */}

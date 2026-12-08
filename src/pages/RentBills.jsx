@@ -1,7 +1,7 @@
 // Main Rent and Bills page
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, DollarSign, Users, TrendingUp, Receipt, AlertCircle } from 'lucide-react';
+import { Plus, DollarSign, Users, TrendingUp, Receipt, AlertCircle, Download } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -15,11 +15,14 @@ import Loading from '../components/ui/Loading';
 import { useRentBills } from '../context/RentBillsContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
+import { generateRentBillsReportPdf } from '../utils/exportData';
+import { getDisplayName } from '../utils/displayName';
+import toast from 'react-hot-toast';
 
 const RentBills = () => {
   const { currentUser } = useAuth();
-  const { getUserRole } = useHousehold();
-  const { loading, getStats, rentBills } = useRentBills();
+  const { getUserRole, household, members } = useHousehold();
+  const { loading, getStats, rentBills, rentBillMembers } = useRentBills();
   const [showAddBillModal, setShowAddBillModal] = useState(false);
   const [billToEdit, setBillToEdit] = useState(null);
   const [activeTab, setActiveTab] = useState('bills'); // 'bills' or 'members'
@@ -27,6 +30,24 @@ const RentBills = () => {
   const role = getUserRole();
   const isManager = role === 'manager';
   const allStats = getStats();
+
+  const allMembers = useMemo(() => [
+    ...members.map(m => ({ ...m, isRentOnly: false })),
+    ...rentBillMembers.map(m => ({ ...m, isRentOnly: true }))
+  ], [members, rentBillMembers]);
+
+  const handleExportBillsPdf = () => {
+    try {
+      generateRentBillsReportPdf(rentBills, allMembers, household?.name, {
+        isManager,
+        memberId: currentUser?.uid,
+        memberName: getDisplayName(currentUser)
+      });
+      toast.success('Bills register PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to export bills PDF');
+    }
+  };
 
   // Calculate member-specific stats
   const stats = useMemo(() => {
@@ -91,13 +112,25 @@ const RentBills = () => {
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
         >
-          <h1 className="text-3xl font-bold mb-2">Rent & Bills</h1>
-          <p className="text-muted-foreground">
-            {isManager
-              ? 'Manage rent and bills for all members'
-              : 'View rent and bills information'}
-          </p>
+          <div>
+            <h1 className="text-3xl font-bold mb-2">Rent & Bills</h1>
+            <p className="text-muted-foreground">
+              {isManager
+                ? 'Manage rent and bills for all members'
+                : 'View rent and bills information'}
+            </p>
+          </div>
+          {rentBills.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleExportBillsPdf}
+              icon={<Download size={18} />}
+            >
+              {isManager ? 'Export Bills PDF' : 'Export My Bills PDF'}
+            </Button>
+          )}
         </motion.div>
 
         {/* Stats Cards */}

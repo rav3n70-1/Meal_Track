@@ -1,11 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { format, addDays, startOfToday, isSameDay, parseISO } from 'date-fns';
-import { Plus, Edit, Trash2, ChefHat, Calendar as CalendarIcon, Info } from 'lucide-react';
+import { Plus, Edit, Trash2, ChefHat, Calendar as CalendarIcon, Info, Download } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Button from '../components/ui/Button';
 import { useMealPlan } from '../context/MealPlanContext';
 import { useHousehold } from '../context/HouseholdContext';
 import MealFormModal from '../components/MealPlan/MealFormModal';
+import { generateMealPlanPdf } from '../utils/exportData';
+import toast from 'react-hot-toast';
 
 const MEAL_ORDER = {
   'Breakfast': 1,
@@ -16,7 +18,7 @@ const MEAL_ORDER = {
 
 const MealPlan = () => {
   const { meals, deleteMeal, loading } = useMealPlan();
-  const { members } = useHousehold();
+  const { members, household } = useHousehold();
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
@@ -52,6 +54,15 @@ const MealPlan = () => {
     return member ? (member.nickname || member.name) : 'Unknown Cook';
   };
 
+  const handleExportPdf = () => {
+    try {
+      generateMealPlanPdf(meals, days, members, household?.name);
+      toast.success('Weekly meal plan PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate meal plan PDF');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -73,9 +84,14 @@ const MealPlan = () => {
             </h1>
             <p className="text-muted-foreground text-sm">Coordinate cooking and meals</p>
           </div>
-          <Button onClick={() => handleAddClick(new Date())} icon={<Plus size={18} />}>
-            Add Meal
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={handleExportPdf} icon={<Download size={18} />}>
+              Export PDF
+            </Button>
+            <Button onClick={() => handleAddClick(new Date())} icon={<Plus size={18} />}>
+              Add Meal
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-6">

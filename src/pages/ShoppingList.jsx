@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, deleteDoc, doc, writeBatch } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, CheckCircle, Circle, Trash2, Loader2, ListTodo, Receipt, Package } from 'lucide-react';
+import { ShoppingCart, CheckCircle, Circle, Trash2, Loader2, ListTodo, Receipt, Package, Download } from 'lucide-react';
 import { db } from '../firebase/config';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,8 @@ import Modal from '../components/ui/Modal';
 import ExpenseForm from '../components/Expenses/ExpenseForm';
 
 import PantryItemForm from '../components/Pantry/PantryItemForm';
+import { generateShoppingListPdf } from '../utils/exportData';
+import toast from 'react-hot-toast';
 
 const ShoppingList = () => {
   const [items, setItems] = useState([]);
@@ -102,6 +104,15 @@ const ShoppingList = () => {
     await deleteCompletedItemsFromDb();
   };
 
+  const handleExportPdf = () => {
+    try {
+      generateShoppingListPdf(items, household?.name);
+      toast.success('Shopping list PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate shopping list PDF');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
@@ -127,28 +138,40 @@ const ShoppingList = () => {
           </p>
         </div>
         
-        {completedItems.length > 0 && (
-          <div className="flex gap-2">
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => setIsExpenseModalOpen(true)}
-              className="text-primary hover:bg-primary/10 border-primary"
+        <div className="flex flex-wrap gap-2">
+          {items.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportPdf}
+              icon={<Download size={16} />}
             >
-              <Receipt size={16} className="mr-2" />
-              Convert to Expense
+              Export PDF
             </Button>
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={clearCompleted}
-              className="text-destructive hover:text-destructive hover:bg-destructive/10"
-            >
-              <Trash2 size={16} className="mr-2" />
-              Clear
-            </Button>
-          </div>
-        )}
+          )}
+          {completedItems.length > 0 && (
+            <>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => setIsExpenseModalOpen(true)}
+                className="text-primary hover:bg-primary/10 border-primary"
+              >
+                <Receipt size={16} className="mr-2" />
+                Convert to Expense
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={clearCompleted}
+                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 size={16} className="mr-2" />
+                Clear
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm">

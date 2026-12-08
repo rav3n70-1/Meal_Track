@@ -1,7 +1,7 @@
 // Personal Expenses page for tracking private expenses
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Wallet, Plus, LayoutList, Calendar as CalendarIcon, PieChart, Trash2 } from 'lucide-react';
+import { Wallet, Plus, LayoutList, Calendar as CalendarIcon, PieChart, Trash2, Download } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Card, { CardContent } from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -12,6 +12,7 @@ import DatePicker from '../components/ui/DatePicker';
 import { usePersonalExpense } from '../context/PersonalExpenseContext';
 import { useAuth } from '../context/AuthContext';
 import Loading from '../components/ui/Loading';
+import { generatePersonalExpensesPdf } from '../utils/exportData';
 import toast from 'react-hot-toast';
 
 // New Components
@@ -200,6 +201,15 @@ const PersonalExpenses = () => {
     }
   };
 
+  const handleExportPdf = () => {
+    try {
+      generatePersonalExpensesPdf(filteredExpenses, currentUser, filters);
+      toast.success('Personal expenses PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate personal expenses PDF');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -221,15 +231,26 @@ const PersonalExpenses = () => {
               Track your private expenses (visible only to you)
             </p>
           </div>
-          <Button
-            onClick={() => {
-              resetForm();
-              setShowAddModal(true);
-            }}
-            icon={<Plus size={18} />}
-          >
-            Add Expense
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {filteredExpenses.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={handleExportPdf}
+                icon={<Download size={18} />}
+              >
+                Export PDF
+              </Button>
+            )}
+            <Button
+              onClick={() => {
+                resetForm();
+                setShowAddModal(true);
+              }}
+              icon={<Plus size={18} />}
+            >
+              Add Expense
+            </Button>
+          </div>
         </div>
 
         {/* Total Card */}

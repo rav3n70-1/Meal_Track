@@ -12,10 +12,12 @@ import {
   FileText,
   Clock,
   Edit2,
-  Trash2
+  Trash2,
+  Download
 } from 'lucide-react';
 import { getDisplayName } from '../../utils/displayName';
 import { roundUpSharedAmount } from '../../utils/calculations';
+import { generateExpenseReceiptPdf } from '../../utils/exportData';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
@@ -180,8 +182,25 @@ const ExpenseDetails = ({ expense, isOpen, onClose, onEdit }) => {
     }
   };
 
+  const handleExportPdf = () => {
+    try {
+      generateExpenseReceiptPdf(expense, members, household?.name);
+      toast.success('Expense voucher PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate expense PDF');
+    }
+  };
+
   const footer = (
     <>
+      <Button
+        variant="outline"
+        onClick={handleExportPdf}
+        disabled={loading}
+        icon={<Download size={18} />}
+      >
+        PDF
+      </Button>
       {expense.status === 'pending' && role === 'manager' && (
         <>
           <Button

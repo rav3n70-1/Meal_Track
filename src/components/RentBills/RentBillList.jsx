@@ -1,7 +1,7 @@
 // List component for displaying Rent and Bills
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit2, Trash2, DollarSign, Calendar, CheckCircle, AlertCircle, Clock, Wallet, Printer, MessageSquare, Copy } from 'lucide-react';
+import { Edit2, Trash2, DollarSign, Calendar, CheckCircle, AlertCircle, Clock, Wallet, Printer, MessageSquare, Copy, FileText, Files } from 'lucide-react';
 import Card from '../ui/Card';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -13,7 +13,7 @@ import { useRentBills } from '../../context/RentBillsContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useAuth } from '../../context/AuthContext';
 import { getDisplayName } from '../../utils/displayName';
-import { generateRentBillReceipt, generateBillSummaryPdf } from '../../utils/exportData';
+import { generateRentBillReceipt, generateBillSummaryPdf, generateAllMemberReceiptsPdf } from '../../utils/exportData';
 import toast from 'react-hot-toast';
 
 const RentBillList = ({ filterMemberId = null }) => {
@@ -179,15 +179,19 @@ const RentBillList = ({ filterMemberId = null }) => {
       });
       
       generateRentBillReceipt(
-        { ...selectedBill, householdName: household?.name },
+        {
+          ...selectedBill,
+          householdName: household?.name,
+          paymentNotes: paymentNotes || selectedBill.paymentNotes,
+        },
         member,
         memberAmounts,
         combinedPayments,
-        `receipt-${selectedBill.description.replace(/\s+/g, '-')}-${member.name.replace(/\s+/g, '-')}.pdf`
+        `receipt-${(selectedBill.description || 'bill').replace(/\s+/g, '-')}-${getDisplayName(member).replace(/\s+/g, '-')}.pdf`
       );
-      toast.success('Receipt generated successfully');
+      toast.success('Receipt PDF generated');
     } catch (error) {
-      toast.error('Failed to generate receipt');
+      toast.error(error.message || 'Failed to generate receipt');
     }
   };
 
@@ -321,17 +325,27 @@ const RentBillList = ({ filterMemberId = null }) => {
                                     {isManager && (
                                       <Button
                                         type="button"
-                                        size="xs"
+                                        size="sm"
                                         variant="outline"
+                                        className="px-2 py-0.5 text-xs"
                                         onClick={() => {
-                                          const minimalMember = { name: member.memberName };
-                                          generateRentBillReceipt(
-                                            { ...bill, householdName: household?.name },
-                                            minimalMember,
-                                            memberAmounts,
-                                            memberPaidMap,
-                                            `statement-${(bill.description || 'bill').replace(/\s+/g, '-')}-${member.memberName.replace(/\s+/g, '-')}.pdf`
-                                          );
+                                          try {
+                                            const fullMember =
+                                              allMembers.find((m) => m.uid === member.memberId) || {
+                                                uid: member.memberId,
+                                                name: member.memberName,
+                                              };
+                                            generateRentBillReceipt(
+                                              { ...bill, householdName: household?.name },
+                                              fullMember,
+                                              memberAmounts,
+                                              memberPaidMap,
+                                              `statement-${(bill.description || 'bill').replace(/\s+/g, '-')}-${member.memberName.replace(/\s+/g, '-')}.pdf`
+                                            );
+                                            toast.success(`Receipt PDF generated for ${member.memberName}`);
+                                          } catch (err) {
+                                            toast.error(err.message || 'Failed to generate receipt PDF');
+                                          }
                                         }}
                                         icon={<Printer size={12} />}
                                       >
@@ -444,6 +458,41 @@ const RentBillList = ({ filterMemberId = null }) => {
                           </div>
                         ) : null;
                       })()}
+
+                      {!isManager && currentUser && bill.memberCategoryAmounts?.[currentUser.uid] && (
+                        <div className="pt-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              try {
+                                const memberAmounts = bill.memberCategoryAmounts[currentUser.uid] || {};
+                                const memberPaidMap = bill.memberCategoryPayments?.[currentUser.uid] || {};
+                                const selfMember =
+                                  allMembers.find((m) => m.uid === currentUser.uid) || {
+                                    uid: currentUser.uid,
+                                    name: getDisplayName(currentUser),
+                                    email: currentUser.email,
+                                  };
+                                generateRentBillReceipt(
+                                  { ...bill, householdName: household?.name },
+                                  selfMember,
+                                  memberAmounts,
+                                  memberPaidMap,
+                                  `receipt-${(bill.description || 'bill').replace(/\s+/g, '-')}-${getDisplayName(selfMember).replace(/\s+/g, '-')}.pdf`
+                                );
+                                toast.success('My receipt PDF generated');
+                              } catch (err) {
+                                toast.error(err.message || 'Failed to generate receipt PDF');
+                              }
+                            }}
+                            icon={<Printer size={14} />}
+                          >
+                            My Receipt PDF
+                          </Button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Actions - Only show to managers */}
@@ -470,10 +519,33 @@ const RentBillList = ({ filterMemberId = null }) => {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => generateBillSummaryPdf(bill, allMembers, household?.name)}
-                          icon={<Printer size={16} />}
+                          onClick={() => {
+                            try {
+                              generateBillSummaryPdf(bill, allMembers, household?.name);
+                              toast.success('Bill summary PDF generated');
+                            } catch (err) {
+                              toast.error(err.message || 'Failed to generate summary PDF');
+                            }
+                          }}
+                          icon={<FileText size={16} />}
                         >
-                          PDF
+                          Summary PDF
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            try {
+                              generateAllMemberReceiptsPdf(bill, allMembers, household?.name);
+                              toast.success('All member receipts PDF generated');
+                            } catch (err) {
+                              toast.error(err.message || 'Failed to generate member receipts');
+                            }
+                          }}
+                          icon={<Files size={16} />}
+                          title="Download single PDF containing individual receipts for all members"
+                        >
+                          All Receipts
                         </Button>
                         <Button
                           size="sm"

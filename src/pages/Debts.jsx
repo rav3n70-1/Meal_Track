@@ -1,20 +1,23 @@
 // Debts page - manage personal debts and IOUs with approval system
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { DollarSign, Plus, CheckCircle, AlertCircle, Info } from 'lucide-react';
+import { DollarSign, Plus, CheckCircle, AlertCircle, Info, Download } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import StatsCard from '../components/Dashboard/StatsCard';
 import PendingDebtApprovals from '../components/Debts/PendingDebtApprovals';
 import Modal from '../components/ui/Modal';
+import Button from '../components/ui/Button';
 import DebtForm from '../components/Debts/DebtForm';
 import MemberDebtCard from '../components/Debts/MemberDebtCard';
 import DebtBreakdownModal from '../components/Debts/DebtBreakdownModal';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { calculateBalances } from '../utils/calculations';
+import { generateDebtsReportPdf } from '../utils/exportData';
 import Loading from '../components/ui/Loading';
 import Card, { CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import DebtPaymentForm from '../components/Debts/DebtPaymentForm';
+import toast from 'react-hot-toast';
 
 // Custom Taka Icon Component
 const TakaIcon = ({ size = 24 }) => (
@@ -23,7 +26,7 @@ const TakaIcon = ({ size = 24 }) => (
 
 const Debts = () => {
   const { currentUser } = useAuth();
-  const { debts, loading, getUserRole, members, expenses } = useHousehold();
+  const { household, debts, loading, getUserRole, members, expenses } = useHousehold();
   const [showAddDebt, setShowAddDebt] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
   const [debtToSettle, setDebtToSettle] = useState(null);
@@ -76,6 +79,15 @@ const Debts = () => {
     // Keep the breakdown modal open underneath
   };
 
+  const handleExportPdf = () => {
+    try {
+      generateDebtsReportPdf(debts, members, expenses, household?.name);
+      toast.success('Debts report PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate debts PDF');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -103,6 +115,15 @@ const Debts = () => {
                 : 'Track your debts and money owed to you'}
             </p>
           </div>
+          {debts.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleExportPdf}
+              icon={<Download size={18} />}
+            >
+              Export PDF
+            </Button>
+          )}
         </motion.div>
 
         {/* Stats Cards */}

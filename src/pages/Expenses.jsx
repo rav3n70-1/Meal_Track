@@ -1,6 +1,6 @@
 // Expenses page for viewing and adding expenses
 import React, { useState } from 'react';
-import { Plus, LayoutList, Calendar as CalendarIcon, Download } from 'lucide-react';
+import { Plus, LayoutList, Calendar as CalendarIcon, Download, FileText } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -12,7 +12,7 @@ import RecurringExpensesList from '../components/Expenses/RecurringExpensesList'
 import RecurringExpenseForm from '../components/Expenses/RecurringExpenseForm';
 import { useHousehold } from '../context/HouseholdContext';
 import Loading from '../components/ui/Loading';
-import { exportExpensesToExcel } from '../utils/exportData';
+import { exportExpensesToExcel, generateExpensesReportPdf } from '../utils/exportData';
 import toast from 'react-hot-toast';
 
 const Expenses = () => {
@@ -43,6 +43,20 @@ const Expenses = () => {
     }
   };
 
+  const handleExportPdf = () => {
+    try {
+      if (!expenses || expenses.length === 0) {
+        toast.error('No expenses available to export');
+        return;
+      }
+
+      generateExpensesReportPdf(expenses, members, household?.name || 'Household');
+      toast.success('Expenses PDF report generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to export expenses PDF');
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -64,7 +78,14 @@ const Expenses = () => {
               View and manage all household expenses
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleExportPdf}
+              icon={<FileText size={18} />}
+            >
+              Export PDF
+            </Button>
             <Button
               variant="secondary"
               onClick={handleExportExcel}

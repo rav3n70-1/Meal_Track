@@ -1,14 +1,18 @@
 import React, { useState, useMemo } from 'react';
 import { format, parseISO, differenceInDays, isBefore, startOfToday } from 'date-fns';
-import { Package, Plus, Search, AlertTriangle, Clock, ShoppingCart, Edit, Trash2, Minus, Check } from 'lucide-react';
+import { Package, Plus, Search, AlertTriangle, Clock, ShoppingCart, Edit, Trash2, Minus, Check, Download } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import { usePantry } from '../context/PantryContext';
+import { useHousehold } from '../context/HouseholdContext';
 import PantryItemForm from '../components/Pantry/PantryItemForm';
+import { generatePantryInventoryPdf } from '../utils/exportData';
+import toast from 'react-hot-toast';
 
 const Pantry = () => {
   const { pantryItems, updatePantryItem, deletePantryItem, addToShoppingList, loading } = usePantry();
+  const { household } = useHousehold();
   
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'low_stock', 'expiring'
@@ -79,6 +83,19 @@ const Pantry = () => {
     updatePantryItem(item.id, { quantity: newQty });
   };
 
+  const handleExportPdf = () => {
+    try {
+      generatePantryInventoryPdf(filteredItems, household?.name, {
+        activeTab,
+        selectedCategory,
+        searchTerm
+      });
+      toast.success('Pantry inventory PDF generated');
+    } catch (error) {
+      toast.error(error.message || 'Failed to generate pantry PDF');
+    }
+  };
+
   const getExpiryBadge = (expiryDate) => {
     if (!expiryDate) return null;
     const today = startOfToday();
@@ -128,9 +145,16 @@ const Pantry = () => {
             </h1>
             <p className="text-muted-foreground text-sm">Track ingredients, expiration dates, and low stock</p>
           </div>
-          <Button onClick={handleAddClick} icon={<Plus size={18} />}>
-            Add Item
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {filteredItems.length > 0 && (
+              <Button variant="outline" onClick={handleExportPdf} icon={<Download size={18} />}>
+                Export PDF
+              </Button>
+            )}
+            <Button onClick={handleAddClick} icon={<Plus size={18} />}>
+              Add Item
+            </Button>
+          </div>
         </div>
 
         {/* Overview Badges & Tabs */}
