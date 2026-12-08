@@ -1,6 +1,6 @@
-// Sidebar navigation component
+// Sidebar navigation component with persistent scroll, PWA install action, and mobile drawer UX
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Home, 
   Receipt, 
@@ -14,21 +14,27 @@ import {
   Building2,
   ListTodo,
   CalendarDays,
-  Package
+  Package,
+  Download
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { usePWA } from '../../context/PWAContext';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
   const { getUserRole } = useHousehold();
   const { t } = useLanguage();
+  const { canInstall, promptInstall } = usePWA();
   const role = getUserRole();
 
-  // Track if we're on mobile/tablet for responsive sidebar
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
   const asideRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -46,20 +52,18 @@ const Sidebar = ({ isOpen, onClose }) => {
   };
 
   useEffect(() => {
-    // Check initial screen size
     const checkScreenSize = () => {
-      setIsMobile(window.innerWidth < 1024);
+      const mobile = window.innerWidth < 1024;
+      setIsMobile(mobile);
+      if (!mobile && isOpen) {
+        onClose?.();
+      }
     };
 
-    // Check on mount
     checkScreenSize();
-
-    // Add event listener for window resize
     window.addEventListener('resize', checkScreenSize);
-
-    // Cleanup
     return () => window.removeEventListener('resize', checkScreenSize);
-  }, []);
+  }, [isOpen, onClose]);
 
   const navigationGroups = [
     {
@@ -104,18 +108,27 @@ const Sidebar = ({ isOpen, onClose }) => {
     }
   };
 
+  const handleInstallClick = async () => {
+    if (window.innerWidth < 1024) {
+      onClose?.();
+    }
+    await promptInstall();
+  };
+
   return (
     <>
       {/* Mobile Overlay */}
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-30 lg:hidden"
-        />
-      )}
+      <AnimatePresence>
+        {isOpen && isMobile && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 lg:hidden"
+          />
+        )}
+      </AnimatePresence>
 
       {/* Sidebar */}
       <motion.aside
@@ -125,27 +138,46 @@ const Sidebar = ({ isOpen, onClose }) => {
         animate={{
           x: isMobile ? (isOpen ? 0 : -280) : 0,
         }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-        className="fixed left-0 top-16 bottom-0 w-64 bg-card border-r border-border z-40 overflow-y-auto"
+        transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+        className="fixed left-0 top-[calc(3.5rem+env(safe-area-inset-top))] sm:top-[calc(4rem+env(safe-area-inset-top))] bottom-0 w-64 max-w-[82vw] bg-card border-r border-border z-50 lg:z-30 overflow-y-auto overscroll-contain shadow-xl lg:shadow-none"
       >
-        <nav className="p-4 space-y-2">
+        <nav className="p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6 space-y-2">
+          {/* Mobile User Profile Summary */}
+          {currentUser && (
+            <div className="lg:hidden mb-3 p-3 bg-accent/60 rounded-lg flex items-center gap-3">
+              {currentUser.photoURL ? (
+                <img
+                  src={currentUser.photoURL}
+                  alt={currentUser.displayName}
+                  className="w-9 h-9 rounded-full shrink-0 border border-border"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-semibold shrink-0">
+                  {currentUser.displayName?.[0]?.toUpperCase() || 'U'}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">{currentUser.displayName}</p>
+                <p className="text-xs text-muted-foreground capitalize">
+                  {role === 'manager' ? t('manager') : t('member')}
+                </p>
+              </div>
+            </div>
+          )}
+
           {role && (
-            <motion.div 
-              className="mb-4 p-3 bg-primary/10 rounded-lg"
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
+            <div className="hidden lg:block mb-4 p-3 bg-primary/10 rounded-lg">
               <p className="text-xs text-muted-foreground uppercase tracking-wider">
                 Your Role
               </p>
               <p className="text-sm font-semibold text-primary capitalize">
                 {role === 'manager' ? t('manager') : t('member')}
               </p>
-            </motion.div>
+            </div>
           )}
 
           {navigationGroups.map((group, groupIndex) => (
-            <div key={group.label} className={groupIndex > 0 ? "pt-2 border-t border-border mt-2" : ""}>
+            <div key={group.label} className={groupIndex > 0 ? 'pt-2 border-t border-border mt-2' : ''}>
               <p className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 {group.label}
               </p>
@@ -157,23 +189,38 @@ const Sidebar = ({ isOpen, onClose }) => {
                   return (
                     <motion.button
                       key={item.path}
+                      type="button"
                       onClick={() => handleNavigation(item.path)}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all ${
+                      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all touch-manipulation ${
                         isActive
                           ? 'bg-primary text-primary-foreground shadow-sm'
                           : 'hover:bg-accent text-foreground'
                       }`}
-                      whileHover={{ scale: 1.02, x: 4 }}
+                      whileHover={{ scale: 1.01, x: 2 }}
                       whileTap={{ scale: 0.98 }}
                     >
-                      <Icon size={20} />
-                      <span className="font-medium text-sm">{item.label}</span>
+                      <Icon size={19} className="shrink-0" />
+                      <span className="font-medium text-sm truncate">{item.label}</span>
                     </motion.button>
                   );
                 })}
               </div>
             </div>
           ))}
+
+          {/* Install App Action (shown whenever installable on Android/Chrome/Edge or iOS Safari) */}
+          {canInstall && (
+            <div className="pt-3 mt-3 border-t border-border">
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 font-medium text-sm transition-colors touch-manipulation"
+              >
+                <Download size={18} className="shrink-0" />
+                <span>Install App</span>
+              </button>
+            </div>
+          )}
         </nav>
       </motion.aside>
     </>
@@ -181,4 +228,3 @@ const Sidebar = ({ isOpen, onClose }) => {
 };
 
 export default Sidebar;
-

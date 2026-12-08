@@ -58,8 +58,8 @@ const Activity = () => {
       <div className="space-y-6 max-w-4xl mx-auto">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-bold mb-2 flex items-center gap-2">
-            <ActivityIcon className="text-primary" size={28} />
+          <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2 flex items-center gap-2">
+            <ActivityIcon className="text-primary shrink-0" size={26} />
             Household Timeline
           </h1>
           <p className="text-muted-foreground">
@@ -111,7 +111,7 @@ const Activity = () => {
                                 <p className="text-sm sm:text-base font-medium text-foreground leading-snug">
                                   {activity.description}
                                 </p>
-                                <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-xs text-muted-foreground">
                                   <span className="flex items-center gap-1">
                                     <Calendar size={12} />
                                     {format(new Date(activity.timestamp), 'MMM dd, yyyy - hh:mm a')}

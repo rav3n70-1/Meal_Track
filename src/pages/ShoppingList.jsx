@@ -126,7 +126,7 @@ const ShoppingList = () => {
 
   return (
     <Layout>
-      <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6">
+      <div className="px-0 sm:px-4 md:px-6 max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -294,7 +294,7 @@ const ShoppingList = () => {
             ))}
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 sm:gap-3 pt-2">
             <Button variant="outline" onClick={handlePromptSkip}>
               Skip / No Thanks
             </Button>

@@ -33,14 +33,14 @@ const BalanceSummary = ({ balances }) => {
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: index * 0.1 }}
-            className="flex items-center justify-between p-3 bg-accent rounded-lg"
+            className="flex flex-wrap items-center justify-between gap-2 p-3 bg-accent rounded-lg"
           >
-            <div className="flex items-center gap-3 flex-1">
-              <span className="font-medium">{debt.fromName}</span>
-              <ArrowRight className="text-muted-foreground" size={18} />
-              <span className="font-medium">{debt.toName}</span>
+            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+              <span className="font-medium truncate">{debt.fromName}</span>
+              <ArrowRight className="text-muted-foreground shrink-0" size={16} />
+              <span className="font-medium truncate">{debt.toName}</span>
             </div>
-            <div className="flex items-center gap-1 font-bold text-primary text-lg">
+            <div className="flex items-center gap-1 font-bold text-primary text-base sm:text-lg shrink-0">
               ৳{debt.amount.toFixed(2)}
             </div>
           </motion.div>

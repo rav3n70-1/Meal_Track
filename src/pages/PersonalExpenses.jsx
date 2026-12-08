@@ -226,7 +226,7 @@ const PersonalExpenses = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold mb-2">Personal Expenses</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">Personal Expenses</h1>
             <p className="text-muted-foreground">
               Track your private expenses (visible only to you)
             </p>
@@ -259,10 +259,10 @@ const PersonalExpenses = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground mb-1">Total Expenses (Filtered)</p>
-                <p className="text-3xl font-bold text-primary">৳{totalExpenses.toFixed(2)}</p>
+                <p className="text-2xl sm:text-3xl font-bold text-primary">৳{totalExpenses.toFixed(2)}</p>
               </div>
-              <div className="p-4 bg-primary/20 rounded-full">
-                <Wallet className="text-primary" size={32} />
+              <div className="p-3 sm:p-4 bg-primary/20 rounded-full shrink-0">
+                <Wallet className="text-primary" size={28} />
               </div>
             </div>
           </CardContent>
@@ -277,10 +277,10 @@ const PersonalExpenses = () => {
         />
 
         {/* View Tabs */}
-        <div className="flex gap-2 border-b border-border pb-1">
+        <div className="flex gap-2 border-b border-border pb-1 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setViewMode('list')}
-            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors ${viewMode === 'list'
+            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors whitespace-nowrap ${viewMode === 'list'
               ? 'border-primary text-primary font-medium'
               : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
@@ -290,7 +290,7 @@ const PersonalExpenses = () => {
           </button>
           <button
             onClick={() => setViewMode('calendar')}
-            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors ${viewMode === 'calendar'
+            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors whitespace-nowrap ${viewMode === 'calendar'
               ? 'border-primary text-primary font-medium'
               : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
@@ -300,7 +300,7 @@ const PersonalExpenses = () => {
           </button>
           <button
             onClick={() => setViewMode('charts')}
-            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors ${viewMode === 'charts'
+            className={`flex items-center gap-2 px-4 py-2 border-b-2 transition-colors whitespace-nowrap ${viewMode === 'charts'
               ? 'border-primary text-primary font-medium'
               : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}

@@ -133,7 +133,7 @@ const DebtCalendar = ({ debts = [], members = [] }) => {
 
         <div className="grid grid-cols-7 gap-1">
           {paddingDays.map((_, index) => (
-            <div key={`pad-${index}`} className="h-20 bg-muted/20 rounded-md" />
+            <div key={`pad-${index}`} className="h-16 sm:h-20 bg-muted/20 rounded-md" />
           ))}
           {daysInMonth.map((date) => {
             const dateStr = toYmd(date);
@@ -147,7 +147,7 @@ const DebtCalendar = ({ debts = [], members = [] }) => {
               <div
                 key={dateStr}
                 onClick={() => dayData && setSelectedDayStr(dateStr === selectedDayStr ? null : dateStr)}
-                className={`h-20 p-1 rounded-md border flex flex-col justify-between transition-colors ${
+                className={`h-16 sm:h-20 p-0.5 sm:p-1 rounded-md border flex flex-col justify-between overflow-hidden transition-colors ${
                   isSelected
                     ? 'border-primary ring-2 ring-primary/30 bg-primary/5'
                     : isToday
@@ -155,17 +155,17 @@ const DebtCalendar = ({ debts = [], members = [] }) => {
                     : 'border-border bg-background'
                 } ${dayData ? 'cursor-pointer hover:border-primary/50' : ''}`}
               >
-                <div className="text-xs text-right text-muted-foreground">
+                <div className="text-[11px] sm:text-xs text-right text-muted-foreground pr-0.5">
                   {date.getDate()}
                 </div>
                 <div className="space-y-0.5">
                   {debtTotal > 0 && (
-                    <div className="text-[10px] font-bold text-red-600 dark:text-red-400 text-center bg-red-500/10 rounded py-0.5 truncate px-0.5">
+                    <div className="text-[9px] sm:text-[10px] font-bold text-red-600 dark:text-red-400 text-center bg-red-500/10 rounded py-0.5 truncate px-0.5">
                       -৳{debtTotal.toFixed(0)}
                     </div>
                   )}
                   {paidTotal > 0 && (
-                    <div className="text-[10px] font-bold text-green-600 dark:text-green-400 text-center bg-green-500/10 rounded py-0.5 truncate px-0.5">
+                    <div className="text-[9px] sm:text-[10px] font-bold text-green-600 dark:text-green-400 text-center bg-green-500/10 rounded py-0.5 truncate px-0.5">
                       +৳{paidTotal.toFixed(0)}
                     </div>
                   )}
@@ -188,7 +188,7 @@ const DebtCalendar = ({ debts = [], members = [] }) => {
                 return (
                   <div
                     key={idx}
-                    className="flex items-center justify-between text-xs p-2 rounded bg-background border border-border"
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs p-2 rounded bg-background border border-border"
                   >
                     <span>
                       {entry.kind === 'payment' ? 'Payment: ' : 'Debt: '}

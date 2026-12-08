@@ -87,7 +87,7 @@ const ShoppingListItem = ({ item, householdId }) => {
         className={`p-2 rounded-lg text-muted-foreground transition-all flex-shrink-0 ${
           item.completed 
             ? 'hover:bg-destructive/10 hover:text-destructive' 
-            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-destructive/10 hover:text-destructive'
+            : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 hover:bg-destructive/10 hover:text-destructive'
         }`}
         aria-label="Delete item"
       >

@@ -75,8 +75,8 @@ const MealPlan = () => {
 
   return (
     <Layout>
-      <div className="space-y-6 max-w-5xl mx-auto pb-20">
-        <div className="flex justify-between items-center bg-card p-4 rounded-xl border border-border shadow-sm">
+      <div className="space-y-6 max-w-5xl mx-auto">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card p-4 rounded-xl border border-border shadow-sm">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <CalendarIcon className="text-primary" />
@@ -142,8 +142,8 @@ const MealPlan = () => {
                           key={meal.id} 
                           className="group relative bg-background border border-border rounded-lg p-3 hover:shadow-md hover:border-primary/50 transition-all"
                         >
-                          {/* Actions */}
-                          <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1 bg-background/80 backdrop-blur-sm rounded-md p-1">
+                          {/* Actions - always visible on touch devices, hover reveal on sm+ */}
+                          <div className="absolute top-2 right-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex gap-1 bg-background/90 backdrop-blur-sm rounded-md p-1">
                             <button 
                               onClick={() => handleEditClick(meal)}
                               className="p-1.5 text-muted-foreground hover:text-primary rounded-md hover:bg-accent transition-colors"

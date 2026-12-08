@@ -1,90 +1,101 @@
-// Navigation bar component
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+// Navigation bar component (controlled sidebar state, mobile-compact, safe-area aware)
+import React from 'react';
+import { motion } from 'framer-motion';
 import { Menu, X, Moon, Sun, LogOut, ListTodo } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useHousehold } from '../../context/HouseholdContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import Button from '../ui/Button';
 import HouseholdSwitcher from './HouseholdSwitcher';
 
-const Navbar = ({ onMenuToggle }) => {
+const Navbar = ({ isMenuOpen = false, onMenuToggle }) => {
   const { currentUser, signOut } = useAuth();
-  const { household } = useHousehold();
   const { theme, toggleTheme } = useTheme();
   const { t } = useLanguage();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
 
   const handleSignOut = async () => {
     try {
       await signOut();
-    } catch (error) {
+    } catch {
       // Silently handle sign out errors
     }
   };
 
-  const toggleMobileMenu = () => {
-    setMobileMenuOpen(!mobileMenuOpen);
-    if (onMenuToggle) onMenuToggle(!mobileMenuOpen);
+  const handleMenuClick = () => {
+    onMenuToggle?.(!isMenuOpen);
   };
 
   return (
-    <nav className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container mx-auto px-4">
-        <div className="flex h-16 items-center justify-between">
-          {/* Logo and Title */}
-          <div className="flex items-center gap-4">
+    <nav className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[env(safe-area-inset-top)]">
+      <div className="container mx-auto px-3 sm:px-4">
+        <div className="flex h-14 sm:h-16 items-center justify-between gap-2">
+          {/* Left: Hamburger + Brand */}
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button
-              onClick={toggleMobileMenu}
-              className="lg:hidden text-foreground hover:text-primary transition-colors"
+              type="button"
+              onClick={handleMenuClick}
+              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMenuOpen}
+              className="lg:hidden p-2 -ml-1 rounded-lg text-foreground hover:text-primary hover:bg-accent transition-colors touch-manipulation"
             >
-              {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+              {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
-            
-            <motion.div 
-              className="flex items-center gap-2"
-              whileHover={{ scale: 1.02 }}
-              transition={{ type: "spring", stiffness: 400 }}
-            >
+
+            <Link to="/dashboard" className="flex items-center gap-2 min-w-0">
               <motion.div
-                animate={{ rotate: [0, 10, -10, 0] }}
-                transition={{ duration: 2, repeat: Infinity, repeatDelay: 3 }}
+                className="flex items-center gap-2"
+                whileHover={{ scale: 1.02 }}
+                transition={{ type: 'spring', stiffness: 400 }}
               >
-                <span className="text-3xl">৳</span>
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                  <span className="text-lg sm:text-xl font-bold leading-none">৳</span>
+                </div>
+                <h1 className="text-base sm:text-lg font-bold truncate hidden sm:block">
+                  Meal Tracker
+                </h1>
               </motion.div>
-              <div>
-                <h1 className="text-lg font-bold hidden sm:block">Meal Tracker</h1>
-              </div>
-            </motion.div>
+            </Link>
           </div>
 
           {/* Right Side Actions */}
-          <div className="flex items-center gap-3">
-            {/* Shopping List Link */}
-            <Link to="/shopping-list" className={`p-2 rounded-full transition-colors ${location.pathname === '/shopping-list' ? 'bg-primary/10 text-primary' : 'hover:bg-accent'}`}>
-              <ListTodo size={20} />
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+            {/* Shopping List Quick Link */}
+            <Link
+              to="/shopping-list"
+              aria-label="Shopping List"
+              title="Shopping List"
+              className={`p-2 rounded-lg transition-colors touch-manipulation ${
+                location.pathname === '/shopping-list'
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-foreground hover:bg-accent'
+              }`}
+            >
+              <ListTodo size={19} />
             </Link>
 
-            {/* Theme Toggle */}
-            <Button
-              variant="ghost"
-              size="sm"
+            {/* Theme Toggle - accessible on all screen sizes */}
+            <button
+              type="button"
               onClick={toggleTheme}
-              icon={theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-              className="hidden sm:flex"
+              aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+              className="p-2 sm:px-2.5 sm:py-1.5 rounded-lg inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:bg-accent transition-colors touch-manipulation"
             >
+              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
               <span className="hidden md:inline">{theme === 'light' ? 'Dark' : 'Light'}</span>
-            </Button>
+            </button>
 
             {/* User Menu & Household Switcher */}
             {currentUser && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 sm:gap-2.5">
                 <HouseholdSwitcher />
-                
-                <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-accent rounded-lg">
+
+                <Link
+                  to="/profile"
+                  className="hidden lg:flex items-center gap-2 px-3 py-1.5 bg-accent hover:bg-accent/80 rounded-lg transition-colors"
+                >
                   {currentUser.photoURL ? (
                     <img
                       src={currentUser.photoURL}
@@ -96,17 +107,19 @@ const Navbar = ({ onMenuToggle }) => {
                       {currentUser.displayName?.[0]?.toUpperCase() || 'U'}
                     </div>
                   )}
-                  <span className="text-sm font-medium hidden md:inline">
+                  <span className="text-sm font-medium max-w-[120px] truncate">
                     {currentUser.displayName}
                   </span>
-                </div>
+                </Link>
 
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={handleSignOut}
                   icon={<LogOut size={18} />}
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                  aria-label={t('logout')}
+                  title={t('logout')}
+                  className="px-2 sm:px-3 text-destructive hover:text-destructive hover:bg-destructive/10"
                 >
                   <span className="hidden lg:inline">{t('logout')}</span>
                 </Button>
@@ -115,33 +128,8 @@ const Navbar = ({ onMenuToggle }) => {
           </div>
         </div>
       </div>
-
-      {/* Mobile Menu */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden border-t border-border bg-background overflow-hidden"
-          >
-            <div className="p-4 space-y-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleTheme}
-                icon={theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-                className="w-full justify-start"
-              >
-                {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </nav>
   );
 };
 
 export default Navbar;
-

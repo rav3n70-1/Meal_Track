@@ -81,7 +81,7 @@ const Dashboard = () => {
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <h1 className="text-3xl font-bold mb-2">{t('dashboard')}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">{t('dashboard')}</h1>
           <p className="text-muted-foreground">
             {t('welcomeBack')}, {currentUser?.displayName}!
           </p>
@@ -150,9 +150,9 @@ const Dashboard = () => {
                   )}
                 </div>
               </div>
-              <div className="flex flex-col items-end gap-3">
+              <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3">
                 <motion.div
-                  className="text-3xl font-bold"
+                  className="text-2xl sm:text-3xl font-bold"
                   initial={{ scale: 0.5 }}
                   animate={{ scale: 1 }}
                   transition={{ type: "spring", stiffness: 200 }}
@@ -205,8 +205,10 @@ const Dashboard = () => {
 
       {/* Floating Add Expense Button */}
       <motion.button
+        type="button"
+        aria-label="Add Expense"
         onClick={() => setShowAddExpense(true)}
-        className="fixed bottom-8 right-8 w-16 h-16 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-50 group"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-8 right-4 sm:right-8 w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-30 group touch-manipulation"
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         initial={{ scale: 0, opacity: 0 }}

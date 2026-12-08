@@ -1,7 +1,12 @@
 // Firebase configuration and initialization
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 
 // Firebase configuration (from environment variables)
 const firebaseConfig = {
@@ -24,8 +29,19 @@ setPersistence(auth, browserLocalPersistence)
     console.error("Error setting auth persistence:", error);
   });
 
-// Initialize Firestore
-export const db = getFirestore(app);
+// Initialize Firestore with multi-tab persistent local cache for offline PWA support
+let firestoreInstance;
+try {
+  firestoreInstance = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
+} catch (error) {
+  // Fallback if Firestore was already initialized (HMR) or IndexedDB is unavailable
+  firestoreInstance = getFirestore(app);
+}
+export const db = firestoreInstance;
 
 // Configure Google Auth Provider
 export const googleProvider = new GoogleAuthProvider();

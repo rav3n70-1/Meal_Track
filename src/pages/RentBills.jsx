@@ -115,7 +115,7 @@ const RentBills = () => {
           className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
         >
           <div>
-            <h1 className="text-3xl font-bold mb-2">Rent & Bills</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">Rent & Bills</h1>
             <p className="text-muted-foreground">
               {isManager
                 ? 'Manage rent and bills for all members'
@@ -216,8 +216,10 @@ const RentBills = () => {
         {/* Floating Add Bill Button - Only for managers */}
         {isManager && activeTab === 'bills' && (
           <motion.button
+            type="button"
+            aria-label="Add New Bill"
             onClick={() => setShowAddBillModal(true)}
-            className="fixed bottom-8 right-8 w-16 h-16 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-50 group"
+            className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-8 right-4 sm:right-8 w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-30 group touch-manipulation"
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             initial={{ scale: 0, opacity: 0 }}

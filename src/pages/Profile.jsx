@@ -1,5 +1,6 @@
 // User Profile page with balance management
 import React, { useMemo, useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { User, Mail, Calendar, Award, TrendingUp, TrendingDown, Edit, Phone, DollarSign } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
@@ -19,6 +20,7 @@ import { db } from '../firebase/config';
 import toast from 'react-hot-toast';
 
 const Profile = () => {
+  const navigate = useNavigate();
   const { currentUser, userProfile } = useAuth();
   const { household, members, expenses, debts, loading, getUserRole } = useHousehold();
   const { t } = useLanguage();
@@ -137,7 +139,7 @@ const Profile = () => {
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <h1 className="text-3xl font-bold mb-2">My Profile</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">My Profile</h1>
           <p className="text-muted-foreground">
             View your account details and expense summary
           </p>
@@ -167,18 +169,18 @@ const Profile = () => {
               )}
 
               {/* Info */}
-              <div className="flex-1 space-y-3">
+              <div className="flex-1 w-full min-w-0 space-y-3">
                 <div>
                   <div className="flex items-center gap-3">
-                    <div>
+                    <div className="min-w-0">
                       {currentMember?.nickname && (
                         <p className="text-sm text-muted-foreground">Nickname:</p>
                       )}
-                      <h2 className="text-2xl font-bold">
+                      <h2 className="text-xl sm:text-2xl font-bold truncate">
                         {getDisplayName(currentMember)}
                       </h2>
                       {currentMember?.nickname && (
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-sm text-muted-foreground truncate">
                           Full name: {getFullName(currentMember)}
                         </p>
                       )}
@@ -188,48 +190,50 @@ const Profile = () => {
                       size="sm"
                       onClick={() => setShowNicknameModal(true)}
                       icon={<Edit size={16} />}
-                      className="ml-auto"
+                      className="ml-auto shrink-0"
                     >
                       Edit
                     </Button>
                   </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <Mail size={16} className="text-muted-foreground" />
-                    <p className="text-muted-foreground">{currentUser?.email}</p>
+                  <div className="flex items-center gap-2 mt-2 min-w-0">
+                    <Mail size={16} className="text-muted-foreground shrink-0" />
+                    <p className="text-sm sm:text-base text-muted-foreground break-all">{currentUser?.email}</p>
                   </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <Phone size={16} className="text-muted-foreground" />
+                  <div className="flex items-start sm:items-center gap-2 mt-2">
+                    <Phone size={16} className="text-muted-foreground shrink-0 mt-2.5 sm:mt-0" />
                     {editingPhone ? (
-                      <div className="flex items-center gap-2 flex-1">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 min-w-0">
                         <Input
                           type="tel"
                           value={phoneNumber}
                           onChange={(e) => setPhoneNumber(e.target.value)}
                           placeholder="+880 1XXX-XXXXXX or 01XXX-XXXXXX"
-                          className="flex-1"
+                          containerClassName="flex-1"
                         />
-                        <Button
-                          size="sm"
-                          onClick={handleSavePhoneNumber}
-                          disabled={savingPhone}
-                        >
-                          {savingPhone ? 'Saving...' : 'Save'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditingPhone(false);
-                            setPhoneNumber(currentMember?.mobileNumber || '');
-                          }}
-                          disabled={savingPhone}
-                        >
-                          Cancel
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            onClick={handleSavePhoneNumber}
+                            disabled={savingPhone}
+                          >
+                            {savingPhone ? 'Saving...' : 'Save'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setEditingPhone(false);
+                              setPhoneNumber(currentMember?.mobileNumber || '');
+                            }}
+                            disabled={savingPhone}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 flex-1">
-                        <p className="text-muted-foreground">
+                      <div className="flex items-center gap-2 flex-1 flex-wrap">
+                        <p className="text-sm sm:text-base text-muted-foreground">
                           {currentMember?.mobileNumber || 'No phone number'}
                         </p>
                         <Button
@@ -243,44 +247,46 @@ const Profile = () => {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <DollarSign size={16} className="text-muted-foreground" />
+                  <div className="flex items-start sm:items-center gap-2 mt-2">
+                    <DollarSign size={16} className="text-muted-foreground shrink-0 mt-2.5 sm:mt-0" />
                     {editingPaymentLink ? (
-                      <div className="flex items-center gap-2 flex-1">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 min-w-0">
                         <Input
                           type="url"
                           value={paymentLink}
                           onChange={(e) => setPaymentLink(e.target.value)}
                           placeholder="e.g. https://paypal.me/user or bKash link"
-                          className="flex-1"
+                          containerClassName="flex-1"
                         />
-                        <Button
-                          size="sm"
-                          onClick={handleSavePaymentLink}
-                          disabled={savingPaymentLink}
-                        >
-                          {savingPaymentLink ? 'Saving...' : 'Save'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditingPaymentLink(false);
-                            setPaymentLink(currentMember?.paymentLink || '');
-                          }}
-                          disabled={savingPaymentLink}
-                        >
-                          Cancel
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button
+                            size="sm"
+                            onClick={handleSavePaymentLink}
+                            disabled={savingPaymentLink}
+                          >
+                            {savingPaymentLink ? 'Saving...' : 'Save'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setEditingPaymentLink(false);
+                              setPaymentLink(currentMember?.paymentLink || '');
+                            }}
+                            disabled={savingPaymentLink}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 flex-1">
+                      <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
                         {currentMember?.paymentLink ? (
-                           <a href={currentMember.paymentLink} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline truncate max-w-[200px]">
+                           <a href={currentMember.paymentLink} target="_blank" rel="noopener noreferrer" className="text-sm sm:text-base text-primary hover:underline truncate max-w-[200px]">
                              {currentMember.paymentLink}
                            </a>
                         ) : (
-                           <p className="text-muted-foreground">No payment link</p>
+                           <p className="text-sm sm:text-base text-muted-foreground">No payment link</p>
                         )}
                         <Button
                           variant="ghost"
@@ -515,13 +521,15 @@ const Profile = () => {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-3">
-              <Button onClick={() => window.location.href = '/expenses'}>
+              <Button onClick={() => navigate('/expenses')}>
                 View All Expenses
               </Button>
-              <Button variant="outline" onClick={() => window.location.href = '/reports'}>
-                View Reports
-              </Button>
-              <Button variant="outline" onClick={() => window.location.href = '/members'}>
+              {role === 'manager' && (
+                <Button variant="outline" onClick={() => navigate('/reports')}>
+                  View Reports
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => navigate('/members')}>
                 View Members
               </Button>
             </div>

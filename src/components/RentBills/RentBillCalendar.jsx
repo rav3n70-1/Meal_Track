@@ -51,15 +51,15 @@ const RentBillCalendar = () => {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {months.map((d, idx) => {
             const key = d.getFullYear() + '-' + d.getMonth();
             const info = perMonth[key];
             const fullyPaid = info && info.count > 0 && info.paid >= info.total && info.total > 0;
             const hasAny = info && info.count > 0;
             return (
-              <div key={idx} className={`p-3 rounded border ${fullyPaid ? 'border-green-500 bg-green-500/10' : hasAny ? 'border-amber-500 bg-amber-500/10' : 'border-border'}`}>
-                <div className="flex items-center justify-between">
+              <div key={idx} className={`p-2.5 sm:p-3 rounded border ${fullyPaid ? 'border-green-500 bg-green-500/10' : hasAny ? 'border-amber-500 bg-amber-500/10' : 'border-border'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="text-sm font-medium">{monthLabel(d)}</span>
                   {fullyPaid ? (
                     <Badge variant="success" size="sm"><CheckCircle size={12} /> Paid</Badge>

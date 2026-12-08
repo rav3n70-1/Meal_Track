@@ -91,7 +91,7 @@ const Members = () => {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-bold mb-2">Members</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">Members</h1>
           <p className="text-muted-foreground">
             Manage household members and invite new ones
           </p>
@@ -129,15 +129,16 @@ const Members = () => {
         {/* Members List */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <CardTitle>
                 Household Members ({members.length}/10)
               </CardTitle>
               {role === 'manager' && (
                 <Button
                   variant="outline"
+                  size="sm"
                   onClick={() => handleSendMessage()}
-                  icon={<MessageSquare size={18} />}
+                  icon={<MessageSquare size={16} />}
                 >
                   Send WhatsApp Message
                 </Button>
@@ -152,50 +153,50 @@ const Members = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05 }}
-                  className="flex items-center justify-between p-4 bg-accent rounded-lg"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-accent rounded-lg"
                 >
-                  <div className="flex items-center gap-4 flex-1">
+                  <div className="flex items-start sm:items-center gap-3 sm:gap-4 flex-1 min-w-0">
                     {/* Avatar */}
                     {member.photoURL ? (
                       <img
                         src={member.photoURL}
                         alt={member.name}
-                        className="w-12 h-12 rounded-full border-2 border-border"
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-border shrink-0"
                       />
                     ) : (
-                      <div className="w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-lg font-semibold">
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-lg font-semibold shrink-0">
                         {member.name?.[0]?.toUpperCase() || 'U'}
                       </div>
                     )}
 
                     {/* Info */}
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <div>
-                          <h3 className="font-semibold flex items-center gap-2">
-                            {getDisplayName(member)}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="min-w-0">
+                          <h3 className="font-semibold flex items-center gap-2 flex-wrap">
+                            <span className="truncate">{getDisplayName(member)}</span>
                             {member.role === 'manager' && (
-                              <Crown className="text-yellow-500" size={16} />
+                              <Crown className="text-yellow-500 shrink-0" size={16} />
                             )}
                             {member.uid === currentUser?.uid && (
                               <Badge variant="outline" className="text-xs">You</Badge>
                             )}
                           </h3>
                           {member.nickname && (
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-xs text-muted-foreground truncate">
                               Full name: {getFullName(member)}
                             </p>
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
-                        <Mail size={14} />
-                        {member.email}
+                      <div className="flex items-center gap-1 text-xs sm:text-sm text-muted-foreground mt-1 min-w-0">
+                        <Mail size={14} className="shrink-0" />
+                        <span className="break-all">{member.email}</span>
                       </div>
                       {member.mobileNumber && (
-                        <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
-                          <Phone size={14} />
-                          {member.mobileNumber}
+                        <div className="flex items-center gap-1 text-xs sm:text-sm text-muted-foreground mt-1">
+                          <Phone size={14} className="shrink-0" />
+                          <span>{member.mobileNumber}</span>
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground mt-1">
@@ -205,7 +206,7 @@ const Members = () => {
                   </div>
 
                   {/* Role Badge and Actions */}
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/60">
                     <Badge 
                       variant={member.role === 'manager' ? 'success' : 'default'}
                     >
@@ -214,7 +215,7 @@ const Members = () => {
 
                     {/* Manager Controls */}
                     {role === 'manager' && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {member.mobileNumber && (
                           <Button
                             variant="outline"

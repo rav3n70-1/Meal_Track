@@ -67,27 +67,27 @@ const PersonalExpenseList = ({ expenses, onEdit, onDelete, getCategoryLabel }) =
                         className="p-4 cursor-pointer hover:bg-accent transition-colors"
                         onClick={() => toggleDate(group.date)}
                     >
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                                <Calendar className="text-primary" size={20} />
-                                <div>
-                                    <h3 className="font-semibold text-lg">
-                                        {format(new Date(group.date), 'EEEE, MMMM dd, yyyy')}
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                <Calendar className="text-primary shrink-0" size={18} />
+                                <div className="min-w-0">
+                                    <h3 className="font-semibold text-sm sm:text-lg truncate">
+                                        {format(new Date(group.date), 'EEE, MMM dd, yyyy')}
                                     </h3>
-                                    <p className="text-sm text-muted-foreground">
+                                    <p className="text-xs sm:text-sm text-muted-foreground">
                                         {group.expenses.length} expense{group.expenses.length > 1 ? 's' : ''}
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
                                 <div className="text-right">
-                                    <p className="text-2xl font-bold text-primary">৳{group.totalAmount.toFixed(2)}</p>
+                                    <p className="text-lg sm:text-2xl font-bold text-primary">৳{group.totalAmount.toFixed(2)}</p>
                                     <p className="text-xs text-muted-foreground">Total</p>
                                 </div>
                                 {expandedDates.has(group.date) ? (
-                                    <ChevronUp size={24} className="text-muted-foreground" />
+                                    <ChevronUp size={20} className="text-muted-foreground" />
                                 ) : (
-                                    <ChevronDown size={24} className="text-muted-foreground" />
+                                    <ChevronDown size={20} className="text-muted-foreground" />
                                 )}
                             </div>
                         </div>
@@ -110,21 +110,21 @@ const PersonalExpenseList = ({ expenses, onEdit, onDelete, getCategoryLabel }) =
                                             initial={{ opacity: 0, y: 10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             transition={{ delay: index * 0.05 }}
-                                            className="flex items-center justify-between p-4 bg-accent/50 rounded-lg hover:bg-accent transition-colors"
+                                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 bg-accent/50 rounded-lg hover:bg-accent transition-colors"
                                         >
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <h3 className="font-semibold">{expense.title}</h3>
-                                                    <span className="text-xs px-2 py-1 bg-primary/10 text-primary rounded">
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                    <h3 className="font-semibold break-words">{expense.title}</h3>
+                                                    <span className="text-xs px-2 py-0.5 bg-primary/10 text-primary rounded shrink-0">
                                                         {getCategoryLabel(expense.category)}
                                                     </span>
                                                 </div>
                                                 {expense.description && (
-                                                    <p className="text-sm text-muted-foreground mb-1">{expense.description}</p>
+                                                    <p className="text-sm text-muted-foreground mb-1 break-words">{expense.description}</p>
                                                 )}
                                             </div>
-                                            <div className="flex items-center gap-3">
-                                                <p className="text-lg font-bold text-primary">
+                                            <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/60">
+                                                <p className="text-base sm:text-lg font-bold text-primary shrink-0">
                                                     ৳{parseFloat(expense.amount).toFixed(2)}
                                                 </p>
                                                 <div className="flex gap-2">

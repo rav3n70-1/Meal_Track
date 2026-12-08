@@ -249,27 +249,27 @@ const ExpenseList = ({ expenses, onExpenseClick }) => {
               className="p-4 cursor-pointer hover:bg-accent transition-colors"
               onClick={() => toggleDate(group.date)}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Calendar className="text-primary" size={20} />
-                  <div>
-                    <h3 className="font-semibold text-lg">
-                      {format(new Date(group.date), 'EEEE, MMMM dd, yyyy')}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <Calendar className="text-primary shrink-0" size={18} />
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm sm:text-lg truncate">
+                      {format(new Date(group.date), 'EEE, MMM dd, yyyy')}
                     </h3>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-xs sm:text-sm text-muted-foreground">
                       {group.expenses.length} expense{group.expenses.length > 1 ? 's' : ''}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 sm:gap-4 shrink-0">
                   <div className="text-right">
-                    <p className="text-2xl font-bold text-primary">৳{group.totalAmount.toFixed(2)}</p>
+                    <p className="text-lg sm:text-2xl font-bold text-primary">৳{group.totalAmount.toFixed(2)}</p>
                     <p className="text-xs text-muted-foreground">Total</p>
                   </div>
                   {expandedDates.has(group.date) ? (
-                    <ChevronUp size={24} className="text-muted-foreground" />
+                    <ChevronUp size={20} className="text-muted-foreground" />
                   ) : (
-                    <ChevronDown size={24} className="text-muted-foreground" />
+                    <ChevronDown size={20} className="text-muted-foreground" />
                   )}
                 </div>
               </div>
@@ -321,15 +321,15 @@ const ExpenseList = ({ expenses, onExpenseClick }) => {
                                 {items.map((item, idx) => {
                                   const buyer = memberLookup[item.buyer];
                                   return (
-                                    <div key={idx} className="flex items-center justify-between">
-                                      <div className="flex items-center gap-2">
-                                        <span className="font-medium">{item.name}</span>
+                                    <div key={idx} className="flex items-start sm:items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                        <span className="font-medium break-words">{item.name}</span>
                                         <span className="text-xs text-muted-foreground flex items-center gap-1">
                                           <User size={12} />
                                           {getDisplayName(buyer)}
                                         </span>
                                       </div>
-                                      <span className="font-bold text-primary">
+                                      <span className="font-bold text-primary shrink-0">
                                         ৳{parseFloat(item.amount).toFixed(2)}
                                       </span>
                                     </div>

@@ -1,17 +1,49 @@
 // Settings page for household and user preferences
 import React from 'react';
-import { Settings as SettingsIcon, Home, Users, Bell, Info, Github, Globe, Linkedin, Facebook, Instagram, ExternalLink } from 'lucide-react';
+import {
+  Settings as SettingsIcon,
+  Home,
+  Users,
+  Info,
+  Github,
+  Globe,
+  Linkedin,
+  Facebook,
+  Instagram,
+  Smartphone,
+  Download,
+  RefreshCw,
+  CheckCircle,
+  Wifi,
+  WifiOff,
+  Moon,
+  Sun,
+} from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Card, { CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
+import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useTheme } from '../context/ThemeContext';
+import { usePWA } from '../context/PWAContext';
 import Loading from '../components/ui/Loading';
+import toast from 'react-hot-toast';
 
 const Settings = () => {
   const { currentUser } = useAuth();
   const { household, members, getUserRole, recalculateDebts, deleteHousehold } = useHousehold();
-  const { theme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
+  const {
+    isInstalled,
+    isOnline,
+    canInstall,
+    promptInstall,
+    needRefresh,
+    updateApp,
+    checkForUpdates,
+    isCheckingUpdate,
+  } = usePWA();
   const role = getUserRole();
 
   if (!household) {
@@ -29,7 +61,7 @@ const Settings = () => {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-bold mb-2">Settings</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-1 sm:mb-2">Settings</h1>
           <p className="text-muted-foreground">
             Manage your household and preferences
           </p>
@@ -44,21 +76,21 @@ const Settings = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               {currentUser?.photoURL ? (
                 <img
                   src={currentUser.photoURL}
                   alt={currentUser.displayName}
-                  className="w-16 h-16 rounded-full border-2 border-border"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-border shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-semibold">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-semibold shrink-0">
                   {currentUser?.displayName?.[0]?.toUpperCase() || 'U'}
                 </div>
               )}
-              <div>
-                <h3 className="text-xl font-semibold">{currentUser?.displayName}</h3>
-                <p className="text-sm text-muted-foreground">{currentUser?.email}</p>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-lg sm:text-xl font-semibold truncate">{currentUser?.displayName}</h3>
+                <p className="text-sm text-muted-foreground break-all">{currentUser?.email}</p>
                 <p className="text-xs text-muted-foreground mt-1 capitalize">
                   Role: {role}
                 </p>
@@ -110,10 +142,81 @@ const Settings = () => {
               Your theme preference is currently set to {theme} mode
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              Use the theme toggle in the navigation bar to switch between light and dark modes
+              Switch between light and dark theme anytime
             </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleTheme}
+              icon={theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            >
+              Switch to {theme === 'light' ? 'Dark' : 'Light'} Mode
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Mobile App & Offline (PWA) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Smartphone size={24} />
+              Mobile App (PWA)
+            </CardTitle>
+            <CardDescription>
+              Install MealTracker on your phone for full-screen access and offline support
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={isInstalled ? 'success' : 'outline'}>
+                <CheckCircle size={12} />
+                {isInstalled ? 'Installed App' : 'Browser Mode'}
+              </Badge>
+              <Badge variant={isOnline ? 'success' : 'warning'}>
+                {isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
+                {isOnline ? 'Online' : 'Offline Mode'}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {canInstall && (
+                <Button
+                  size="sm"
+                  onClick={promptInstall}
+                  icon={<Download size={16} />}
+                >
+                  Install App
+                </Button>
+              )}
+              {needRefresh ? (
+                <Button
+                  size="sm"
+                  onClick={updateApp}
+                  icon={<RefreshCw size={16} />}
+                >
+                  Apply New Update
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isCheckingUpdate || !isOnline}
+                  onClick={async () => {
+                    const checked = await checkForUpdates();
+                    if (checked) {
+                      toast.success('Checked for app updates');
+                    } else {
+                      toast('You are on the latest version');
+                    }
+                  }}
+                  icon={<RefreshCw size={16} className={isCheckingUpdate ? 'animate-spin' : ''} />}
+                >
+                  {isCheckingUpdate ? 'Checking...' : 'Check for Updates'}
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -209,7 +312,7 @@ const Settings = () => {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-4 border border-red-100 dark:border-red-900/30 rounded-lg bg-red-50 dark:bg-red-900/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-red-100 dark:border-red-900/30 rounded-lg bg-red-50 dark:bg-red-900/10">
               <div>
                 <h4 className="font-semibold text-red-700 dark:text-red-300">Recalculate Debts</h4>
                 <p className="text-sm text-red-600/80 dark:text-red-400/80">
@@ -228,14 +331,14 @@ const Settings = () => {
                     }
                   }
                 }}
-                className="px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-md text-sm font-medium transition-colors dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-300"
+                className="px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-md text-sm font-medium transition-colors dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-300 shrink-0 self-start sm:self-center"
               >
                 Recalculate
               </button>
             </div>
 
             {role === 'manager' && (
-              <div className="flex items-center justify-between p-4 border border-red-200 dark:border-red-900/50 rounded-lg bg-red-100/50 dark:bg-red-900/20 mt-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-red-200 dark:border-red-900/50 rounded-lg bg-red-100/50 dark:bg-red-900/20 mt-4">
                 <div>
                   <h4 className="font-semibold text-red-700 dark:text-red-300">Delete Household</h4>
                   <p className="text-sm text-red-600/80 dark:text-red-400/80">
@@ -257,7 +360,7 @@ const Settings = () => {
                       alert('Household name did not match. Deletion cancelled.');
                     }
                   }}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium transition-colors"
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium transition-colors shrink-0 self-start sm:self-center"
                 >
                   Delete
                 </button>

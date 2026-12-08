@@ -49,44 +49,46 @@ const PersonalExpenseCalendar = () => {
     return (
         <Card>
             <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <CalendarIcon size={18} />
                         <CardTitle>Expense Calendar</CardTitle>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 sm:gap-2">
                         <Button variant="ghost" size="sm" onClick={prevMonth} icon={<ChevronLeft size={16} />} />
-                        <span className="font-medium min-w-[140px] text-center">{monthLabel}</span>
+                        <span className="font-medium min-w-[125px] sm:min-w-[140px] text-center text-sm sm:text-base">{monthLabel}</span>
                         <Button variant="ghost" size="sm" onClick={nextMonth} icon={<ChevronRight size={16} />} />
                     </div>
                 </div>
             </CardHeader>
             <CardContent>
-                <div className="grid grid-cols-7 gap-1 mb-2 text-center text-xs font-medium text-muted-foreground">
+                <div className="grid grid-cols-7 gap-1 mb-2 text-center text-[11px] sm:text-xs font-medium text-muted-foreground">
                     {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
                         <div key={day}>{day}</div>
                     ))}
                 </div>
                 <div className="grid grid-cols-7 gap-1">
                     {paddingDays.map((_, index) => (
-                        <div key={`padding-${index}`} className="h-20 bg-accent/20 rounded-md" />
+                        <div key={`padding-${index}`} className="h-14 sm:h-20 bg-accent/20 rounded-md" />
                     ))}
                     {daysInMonth.map(date => {
-                        const dateStr = date.toISOString().split('T')[0];
+                        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
                         const total = expensesByDate[dateStr] || 0;
-                        const isToday = new Date().toISOString().split('T')[0] === dateStr;
+                        const now = new Date();
+                        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                        const isToday = todayStr === dateStr;
 
                         return (
                             <div
                                 key={dateStr}
-                                className={`h-20 p-1 rounded-md border flex flex-col justify-between ${isToday ? 'border-primary bg-primary/5' : 'border-border bg-card'
+                                className={`h-14 sm:h-20 p-0.5 sm:p-1 rounded-md border flex flex-col justify-between overflow-hidden ${isToday ? 'border-primary bg-primary/5' : 'border-border bg-card'
                                     } ${total > 0 ? 'hover:bg-accent cursor-pointer' : ''}`}
                             >
-                                <div className="text-xs text-right text-muted-foreground">
+                                <div className="text-[11px] sm:text-xs text-right text-muted-foreground pr-0.5">
                                     {date.getDate()}
                                 </div>
                                 {total > 0 && (
-                                    <div className="text-xs font-bold text-primary text-center bg-primary/10 rounded py-1">
+                                    <div className="text-[9px] sm:text-xs font-bold text-primary text-center bg-primary/10 rounded py-0.5 sm:py-1 px-0.5 truncate">
                                         ৳{total.toFixed(0)}
                                     </div>
                                 )}

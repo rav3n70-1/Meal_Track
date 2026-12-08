@@ -153,9 +153,9 @@ const RentBillMembers = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <h2 className="text-xl font-semibold">Rent-Only Members</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => handleSendMessage()}
@@ -209,8 +209,8 @@ const RentBillMembers = () => {
                                 </span>
                               )}
                             </h3>
-                            <p className="text-sm text-muted-foreground flex items-center gap-1">
-                              <Mail size={14} />
+                            <p className="text-sm text-muted-foreground flex items-center gap-1 break-all">
+                              <Mail size={14} className="shrink-0" />
                               {member.email}
                             </p>
                             {member.mobileNumber && (
@@ -244,7 +244,7 @@ const RentBillMembers = () => {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex sm:flex-col gap-2">
+                      <div className="flex flex-wrap sm:flex-col gap-2">
                         {member.mobileNumber && (
                           <Button
                             size="sm"

@@ -135,7 +135,7 @@ const Pantry = () => {
 
   return (
     <Layout>
-      <div className="space-y-6 max-w-5xl mx-auto pb-20">
+      <div className="space-y-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-card p-4 rounded-xl border border-border shadow-sm">
           <div>
@@ -242,8 +242,8 @@ const Pantry = () => {
                         </h3>
                       </div>
                       
-                      {/* Action icons */}
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {/* Action icons - always visible on touch devices */}
+                      <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                         <button
                           onClick={() => handleEditClick(item)}
                           className="p-1 text-muted-foreground hover:text-primary rounded hover:bg-accent"

@@ -586,8 +586,10 @@ const Debts = () => {
 
       {/* Floating Add Manual IOU Button */}
       <motion.button
+        type="button"
+        aria-label="Add Manual IOU"
         onClick={() => setShowAddDebt(true)}
-        className="fixed bottom-8 right-8 w-14 h-14 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-50 group"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-8 right-4 sm:right-8 w-14 h-14 bg-gradient-to-br from-primary to-primary/80 text-primary-foreground rounded-full shadow-lg hover:shadow-xl flex items-center justify-center z-30 group touch-manipulation"
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.92 }}
         title="Add Manual IOU"

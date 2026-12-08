@@ -46,35 +46,35 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
         {/* Left Side - Branding & Features */}
         <motion.div
-          initial={{ opacity: 0, x: -50 }}
+          initial={{ opacity: 0, x: -30 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6 }}
-          className="text-center lg:text-left"
+          transition={{ duration: 0.5 }}
+          className="text-center lg:text-left order-2 lg:order-1"
         >
           {/* Logo */}
           <motion.div
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-            className="inline-flex items-center justify-center w-24 h-24 bg-primary text-primary-foreground rounded-3xl mb-6 shadow-2xl"
+            className="hidden lg:inline-flex items-center justify-center w-24 h-24 bg-primary text-primary-foreground rounded-3xl mb-6 shadow-2xl"
           >
             <span className="text-6xl font-bold">৳</span>
           </motion.div>
 
           {/* Title */}
-          <h1 className="text-5xl font-bold mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+          <h1 className="hidden lg:block text-5xl font-bold mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
             Meal Tracker
           </h1>
-          <p className="text-xl text-muted-foreground mb-8">
+          <p className="text-base sm:text-xl text-muted-foreground mb-6 sm:mb-8">
             The smart way to track and manage shared meal expenses with your household
           </p>
 
           {/* Features */}
-          <div className="space-y-4">
+          <div className="space-y-4 text-left">
             <FeatureItem 
               icon={<Utensils className="w-6 h-6" />}
               title="Track Meals"
@@ -100,13 +100,24 @@ const Login = () => {
 
         {/* Right Side - Login Card */}
         <motion.div
-          initial={{ opacity: 0, x: 50 }}
+          initial={{ opacity: 0, x: 30 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          className="order-1 lg:order-2"
         >
+          {/* Compact Mobile Brand Header */}
+          <div className="lg:hidden text-center mb-5">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-2xl mb-3 shadow-lg">
+              <span className="text-4xl font-bold">৳</span>
+            </div>
+            <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/70 bg-clip-text text-transparent">
+              Meal Tracker
+            </h1>
+          </div>
+
           <Card className="shadow-2xl">
             <CardHeader className="text-center">
-              <CardTitle className="text-3xl">Welcome Back!</CardTitle>
+              <CardTitle className="text-2xl sm:text-3xl">Welcome Back!</CardTitle>
               <CardDescription className="text-base mt-2">
                 Sign in to access your household meal tracker
               </CardDescription>

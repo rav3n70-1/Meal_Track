@@ -1,13 +1,15 @@
 {
+  "id": "/",
   "name": "Meal Expense Tracker",
   "short_name": "MealTracker",
-  "description": "Track and manage shared household meal expenses",
+  "description": "Track and manage shared household meal expenses, rent, bills, and debts",
   "theme_color": "#10b981",
   "background_color": "#ffffff",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "scope": "/",
-  "start_url": "/",
-  "orientation": "portrait",
+  "start_url": "/dashboard",
+  "orientation": "any",
   "icons": [
     {
       "src": "/pwa-192x192.png",
@@ -22,39 +24,65 @@
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "/pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
-  "categories": ["finance", "utilities"],
-  "screenshots": [],
+  "categories": ["finance", "lifestyle", "utilities"],
   "shortcuts": [
     {
       "name": "Dashboard",
       "short_name": "Dashboard",
-      "description": "View your dashboard",
+      "description": "View household overview and balances",
       "url": "/dashboard",
       "icons": [
         {
           "src": "/pwa-192x192.png",
-          "sizes": "192x192"
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     },
     {
-      "name": "Add Expense",
-      "short_name": "Add Expense",
-      "description": "Add a new expense",
+      "name": "Expenses",
+      "short_name": "Expenses",
+      "description": "Add or review household expenses",
       "url": "/expenses",
       "icons": [
         {
           "src": "/pwa-192x192.png",
-          "sizes": "192x192"
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Rent & Bills",
+      "short_name": "Rent & Bills",
+      "description": "Check monthly rent and utility bills",
+      "url": "/rent-bills",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Debts",
+      "short_name": "Debts",
+      "description": "View who owes whom and settle debts",
+      "url": "/debts",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     }
   ]
 }
-

@@ -8,6 +8,7 @@ import { auth } from './firebase/config';
 // Context Providers
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { PWAProvider } from './context/PWAContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { HouseholdProvider } from './context/HouseholdContext';
 import { PersonalExpenseProvider } from './context/PersonalExpenseContext';
@@ -19,6 +20,7 @@ import { PantryProvider } from './context/PantryContext';
 // Components
 import AuthHandler from './components/AuthHandler';
 import { AppLayoutShell } from './components/Layout/Layout';
+import PWABanners from './components/PWA/PWABanners';
 
 // Pages
 import Login from './pages/Login';
@@ -385,7 +387,8 @@ function App() {
 
   return (
     <ThemeProvider>
-      <LanguageProvider>
+      <PWAProvider>
+        <LanguageProvider>
         <AuthProvider>
           <AuthHandler>
             <HouseholdProvider>
@@ -597,17 +600,24 @@ function App() {
                 </Routes>
                 </Router>
 
+                {/* PWA Offline, Update & Install Banners */}
+                <PWABanners />
+
                 {/* Toast Notifications */}
                 <Toaster
-                  position="top-right"
+                  position="top-center"
+                  containerStyle={{
+                    top: 'calc(env(safe-area-inset-top, 0px) + 12px)',
+                  }}
                   toastOptions={{
                     duration: 4000,
                     style: {
                       background: 'hsl(var(--card))',
                       color: 'hsl(var(--card-foreground))',
                       border: '1px solid hsl(var(--border))',
-                      borderRadius: '0.5rem',
-                      padding: '1rem',
+                      borderRadius: '0.75rem',
+                      padding: '0.75rem 1rem',
+                      maxWidth: 'calc(100vw - 2rem)',
                     },
                     success: {
                       iconTheme: {
@@ -638,6 +648,7 @@ function App() {
           </AuthHandler>
         </AuthProvider>
       </LanguageProvider>
+      </PWAProvider>
     </ThemeProvider>
   );
 }

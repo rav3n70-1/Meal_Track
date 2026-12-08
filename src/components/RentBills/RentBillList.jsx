@@ -432,18 +432,18 @@ const RentBillList = ({ filterMemberId = null }) => {
                               const isUnpaid = memberPaid <= 0 && memberTotal > 0;
                               const isPartial = !isPaid && !isUnpaid && memberTotal > 0;
                               return (
-                                <div key={idx} className="flex items-center justify-between text-sm">
-                                  <span className="text-muted-foreground flex items-center gap-2">
-                                    {member.memberName}
+                                <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-sm py-1">
+                                  <span className="text-muted-foreground flex items-center gap-2 min-w-0">
+                                    <span className="truncate">{member.memberName}</span>
                                     {isPaid ? (
-                                      <span className="text-green-600 flex items-center gap-1"><CheckCircle size={14} /> Paid</span>
+                                      <span className="text-green-600 flex items-center gap-1 shrink-0"><CheckCircle size={14} /> Paid</span>
                                     ) : isUnpaid ? (
-                                      <span className="text-red-600 flex items-center gap-1"><AlertCircle size={14} /> Unpaid</span>
+                                      <span className="text-red-600 flex items-center gap-1 shrink-0"><AlertCircle size={14} /> Unpaid</span>
                                     ) : (
-                                      <span className="text-orange-600 flex items-center gap-1"><Clock size={14} /> Partial</span>
+                                      <span className="text-orange-600 flex items-center gap-1 shrink-0"><Clock size={14} /> Partial</span>
                                     )}
                                   </span>
-                                  <span className="font-semibold flex items-center gap-2">
+                                  <span className="font-semibold flex flex-wrap items-center gap-2">
                                     {isPartial && (
                                       <span className="text-red-600 text-xs">(Paid: ৳{memberPaid.toFixed(2)})</span>
                                     )}
@@ -634,7 +634,7 @@ const RentBillList = ({ filterMemberId = null }) => {
 
                     {/* Actions - Only show to managers */}
                     {isManager && (
-                      <div className="flex sm:flex-col gap-2">
+                      <div className="flex flex-wrap sm:flex-col gap-2">
                         {bill.status !== 'paid' && (
                           <Button
                             size="sm"
