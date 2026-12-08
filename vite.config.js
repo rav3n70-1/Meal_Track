@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       includeAssets: [],
       manifest: {
         id: '/',
@@ -74,8 +74,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
           /^\/__\/auth/,
@@ -135,12 +137,17 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
-          if (id.includes('firebase')) return 'firebase'
-          if (id.includes('jspdf') || id.includes('xlsx') || id.includes('fflate') || id.includes('fast-png')) return 'pdf-export'
-          if (id.includes('recharts') || id.includes('d3-')) return 'charts'
-          if (id.includes('framer-motion')) return 'motion'
-          if (id.includes('lucide-react')) return 'icons'
-          if (id.includes('react-dom') || id.includes('react-router') || id.includes('react/')) return 'react-vendor'
+          if (id.includes('/firebase/') || id.includes('\\firebase\\') || id.includes('@firebase')) {
+            return 'firebase'
+          }
+          if (
+            id.includes('/jspdf/') ||
+            id.includes('\\jspdf\\') ||
+            id.includes('/xlsx/') ||
+            id.includes('\\xlsx\\')
+          ) {
+            return 'pdf-export'
+          }
           return undefined
         },
       },
