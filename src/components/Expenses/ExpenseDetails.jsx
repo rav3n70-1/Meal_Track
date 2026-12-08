@@ -338,19 +338,8 @@ const ExpenseDetails = ({ expense, isOpen, onClose, onEdit }) => {
                   <span>৳{shareCalc.exact.toFixed(2)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-primary font-semibold">
-                  <span className="font-medium">Rounded to nearest 10:</span>
-                  <span>
-                    ৳{shareCalc.exact.toFixed(2)}
-                    {shareCalc.difference !== 0 && (
-                      <>
-                        {shareCalc.difference > 0 ? '+' : ''}৳{Math.abs(shareCalc.difference).toFixed(2)}
-                      </>
-                    )}
-                    {' = '}৳{shareCalc.rounded.toFixed(2)}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-primary/20 text-xs italic text-muted-foreground">
-                  This rounding up is necessary to make calculations and debt payment easier
+                  <span className="font-medium">Per-person share:</span>
+                  <span>৳{shareCalc.rounded.toFixed(2)}</span>
                 </div>
               </div>
             </div>

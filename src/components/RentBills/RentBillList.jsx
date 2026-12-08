@@ -1,7 +1,24 @@
 // List component for displaying Rent and Bills
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Edit2, Trash2, DollarSign, Calendar, CheckCircle, AlertCircle, Clock, Wallet, Printer, MessageSquare, Copy, FileText, Files } from 'lucide-react';
+import {
+  Edit2,
+  Trash2,
+  DollarSign,
+  Calendar,
+  CheckCircle,
+  AlertCircle,
+  Clock,
+  Wallet,
+  Printer,
+  MessageSquare,
+  Copy,
+  FileText,
+  Files,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import Card from '../ui/Card';
 import Badge from '../ui/Badge';
 import Button from '../ui/Button';
@@ -29,33 +46,109 @@ const RentBillList = ({ filterMemberId = null }) => {
   const [showSendMessageModal, setShowSendMessageModal] = useState(false);
   const [selectedMembersForMessage, setSelectedMembersForMessage] = useState([]);
   const [selectedBillForMessage, setSelectedBillForMessage] = useState(null);
+  const [initialMessageMemberId, setInitialMessageMemberId] = useState(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+
+  // Filter, sort & pagination state (newest created first, 5 per page)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   const role = getUserRole();
   const isManager = role === 'manager';
 
-  // Filter bills
-  const filteredBills = useMemo(() => {
-    let filtered = rentBills;
+  const toMillis = (val) => {
+    if (!val) return 0;
+    if (typeof val?.toMillis === 'function') return val.toMillis();
+    if (typeof val?.seconds === 'number') return val.seconds * 1000;
+    const ms = new Date(val).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  };
 
-    // Filter by member
+  const isOverdue = (dueDate) => {
+    if (!dueDate) return false;
+    const due = new Date(dueDate);
+    const today = new Date();
+    due.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+    return !Number.isNaN(due.getTime()) && due < today;
+  };
+
+  // Filter and sort bills (latest first by default)
+  const filteredBills = useMemo(() => {
+    let filtered = [...rentBills];
+
     if (filterMemberId) {
-      filtered = filtered.filter(bill => bill.memberId === filterMemberId);
+      filtered = filtered.filter((bill) => bill.memberId === filterMemberId);
     }
 
-    // For non-managers, only show bills where they are a member
     if (!isManager && currentUser) {
-      filtered = filtered.filter(bill => {
-        // Check if current user is in member breakdown
+      filtered = filtered.filter((bill) => {
         if (bill.memberBreakdown) {
-          return bill.memberBreakdown.some(m => m.memberId === currentUser.uid);
+          return bill.memberBreakdown.some((m) => m.memberId === currentUser.uid);
         }
-        return false;
+        return Boolean(bill.memberCategoryAmounts?.[currentUser.uid]);
       });
     }
 
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter((bill) => {
+        const desc = (bill.description || '').toLowerCase();
+        const notes = (bill.notes || '').toLowerCase();
+        const cats = (bill.categories || []).join(' ').toLowerCase();
+        const mbrNames = (bill.memberBreakdown || []).map((m) => m.memberName || '').join(' ').toLowerCase();
+        return desc.includes(q) || notes.includes(q) || cats.includes(q) || mbrNames.includes(q);
+      });
+    }
+
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter((bill) => {
+        const effectiveStatus = bill.status || 'unpaid';
+        if (statusFilter === 'overdue') {
+          return effectiveStatus !== 'paid' && isOverdue(bill.dueDate);
+        }
+        return effectiveStatus === statusFilter;
+      });
+    }
+
+    filtered.sort((a, b) => {
+      if (sortBy === 'due_desc') {
+        return toMillis(b.dueDate) - toMillis(a.dueDate) || toMillis(b.createdAt) - toMillis(a.createdAt);
+      }
+      if (sortBy === 'due_asc') {
+        return toMillis(a.dueDate) - toMillis(b.dueDate);
+      }
+      if (sortBy === 'amount_desc') {
+        return (parseFloat(b.totalAmount) || 0) - (parseFloat(a.totalAmount) || 0);
+      }
+      // Default: 'newest' created first
+      return toMillis(b.createdAt) - toMillis(a.createdAt) || toMillis(b.dueDate) - toMillis(a.dueDate);
+    });
+
     return filtered;
-  }, [rentBills, filterMemberId, isManager, currentUser]);
+  }, [rentBills, filterMemberId, isManager, currentUser, searchQuery, statusFilter, sortBy]);
+
+  // Reset to page 1 when filters/pageSize change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, sortBy, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBills.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedBills = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredBills.slice(start, start + pageSize);
+  }, [filteredBills, safePage, pageSize]);
 
   const handleEdit = (bill) => {
     setSelectedBill(bill);
@@ -104,22 +197,22 @@ const RentBillList = ({ filterMemberId = null }) => {
     ...rentBillMembers.map(m => ({ ...m, isRentOnly: true }))
   ], [members, rentBillMembers]);
 
-  const handleSendMessage = (bill = null) => {
+  const handleSendMessage = (bill = null, targetMemberId = null) => {
     setSelectedBillForMessage(bill);
-    
+    setInitialMessageMemberId(targetMemberId);
+
     if (bill) {
-      // Get all members associated with this bill
-      const billMembers = allMembers.filter(member => {
+      const billMembers = allMembers.filter((member) => {
         const memberAmounts = bill.memberCategoryAmounts?.[member.uid];
         if (!memberAmounts) return false;
         const total = Object.values(memberAmounts).reduce((sum, amt) => sum + (parseFloat(amt) || 0), 0);
-        return total > 0 && member.mobileNumber;
+        return total > 0;
       });
       setSelectedMembersForMessage(billMembers);
     } else {
       setSelectedMembersForMessage([]);
     }
-    
+
     setShowSendMessageModal(true);
   };
 
@@ -250,26 +343,59 @@ const RentBillList = ({ filterMemberId = null }) => {
     });
   };
 
-  const isOverdue = (dueDate) => {
-    if (!dueDate) return false;
-    return new Date(dueDate) < new Date() && new Date(dueDate).toDateString() !== new Date().toDateString();
-  };
-
   return (
     <div className="space-y-4">
+      {/* Search, Filter & Sort Toolbar */}
+      <Card className="p-3 sm:p-4">
+        <div className="flex flex-col md:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search bills, categories, or members..."
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div className="flex flex-wrap sm:flex-nowrap gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="all">All Status</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="partial">Partial</option>
+              <option value="paid">Paid</option>
+              <option value="overdue">Overdue</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-3 py-2 text-sm rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="newest">Newest Created</option>
+              <option value="due_desc">Latest Due Date</option>
+              <option value="due_asc">Earliest Due Date</option>
+              <option value="amount_desc">Highest Amount</option>
+            </select>
+          </div>
+        </div>
+      </Card>
 
       {/* Bills List */}
       {filteredBills.length === 0 ? (
         <Card className="p-8 text-center">
           <div className="text-muted-foreground">
             <DollarSign size={48} className="mx-auto mb-4 opacity-50" />
-            <p>No bills found</p>
+            <p>No bills match your filters</p>
           </div>
         </Card>
       ) : (
         <div className="grid gap-4">
           <AnimatePresence>
-            {filteredBills.map((bill, index) => (
+            {paginatedBills.map((bill, index) => (
               <motion.div
                 key={bill.id}
                 initial={{ opacity: 0, y: 20 }}
@@ -323,34 +449,45 @@ const RentBillList = ({ filterMemberId = null }) => {
                                     )}
                                     ৳{memberTotal.toFixed(2)}
                                     {isManager && (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="px-2 py-0.5 text-xs"
-                                        onClick={() => {
-                                          try {
-                                            const fullMember =
-                                              allMembers.find((m) => m.uid === member.memberId) || {
-                                                uid: member.memberId,
-                                                name: member.memberName,
-                                              };
-                                            generateRentBillReceipt(
-                                              { ...bill, householdName: household?.name },
-                                              fullMember,
-                                              memberAmounts,
-                                              memberPaidMap,
-                                              `statement-${(bill.description || 'bill').replace(/\s+/g, '-')}-${member.memberName.replace(/\s+/g, '-')}.pdf`
-                                            );
-                                            toast.success(`Receipt PDF generated for ${member.memberName}`);
-                                          } catch (err) {
-                                            toast.error(err.message || 'Failed to generate receipt PDF');
-                                          }
-                                        }}
-                                        icon={<Printer size={12} />}
-                                      >
-                                        PDF
-                                      </Button>
+                                      <div className="flex items-center gap-1">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="px-2 py-0.5 text-xs"
+                                          onClick={() => handleSendMessage(bill, member.memberId)}
+                                          icon={<MessageSquare size={12} />}
+                                          title={`Send WhatsApp reminder to ${member.memberName}`}
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="px-2 py-0.5 text-xs"
+                                          onClick={() => {
+                                            try {
+                                              const fullMember =
+                                                allMembers.find((m) => m.uid === member.memberId) || {
+                                                  uid: member.memberId,
+                                                  name: member.memberName,
+                                                };
+                                              generateRentBillReceipt(
+                                                { ...bill, householdName: household?.name },
+                                                fullMember,
+                                                memberAmounts,
+                                                memberPaidMap,
+                                                `statement-${(bill.description || 'bill').replace(/\s+/g, '-')}-${member.memberName.replace(/\s+/g, '-')}.pdf`
+                                              );
+                                              toast.success(`Receipt PDF generated for ${member.memberName}`);
+                                            } catch (err) {
+                                              toast.error(err.message || 'Failed to generate receipt PDF');
+                                            }
+                                          }}
+                                          icon={<Printer size={12} />}
+                                        >
+                                          PDF
+                                        </Button>
+                                      </div>
                                     )}
                                   </span>
                                 </div>
@@ -578,6 +715,72 @@ const RentBillList = ({ filterMemberId = null }) => {
               </motion.div>
             ))}
           </AnimatePresence>
+
+          {/* Pagination Bar */}
+          <Card className="p-3 sm:p-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <span>
+                  Showing {(safePage - 1) * pageSize + 1}-
+                  {Math.min(safePage * pageSize, filteredBills.length)} of {filteredBills.length} bills
+                </span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="px-2 py-1 text-xs rounded border border-input bg-background text-foreground"
+                >
+                  <option value={5}>5 / page</option>
+                  <option value={10}>10 / page</option>
+                  <option value={20}>20 / page</option>
+                </select>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    icon={<ChevronLeft size={14} />}
+                    className="px-2.5 py-1 text-xs"
+                  >
+                    Prev
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                    .map((p, idx, arr) => (
+                      <React.Fragment key={p}>
+                        {idx > 0 && arr[idx - 1] !== p - 1 && (
+                          <span className="px-1 text-xs text-muted-foreground">...</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage(p)}
+                          className={`px-2.5 py-1 text-xs rounded-md font-medium transition-colors ${
+                            p === safePage
+                              ? 'bg-primary text-primary-foreground'
+                              : 'border border-border hover:bg-accent'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-2.5 py-1 text-xs"
+                  >
+                    Next
+                    <ChevronRight size={14} />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
         </div>
       )}
 
@@ -707,21 +910,32 @@ const RentBillList = ({ filterMemberId = null }) => {
                           );
                         })}
                         <td className="px-4 py-3 bg-primary/10 font-semibold">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-1">
                             <span>৳{Object.values(paymentAmounts[member.uid] || {}).reduce((sum, amt) => sum + (parseFloat(amt) || 0), 0).toFixed(2)}</span>
-                            {/* Print button - always show for members with amounts */}
-                            {Object.values(selectedBill.memberCategoryAmounts?.[member.uid] || {}).some(amt => parseFloat(amt) > 0) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handlePrintReceipt(member)}
-                                icon={<Printer size={14} />}
-                                className="ml-2"
-                              >
-                                Print
-                              </Button>
-                            )}
+                            <div className="flex items-center gap-1 ml-2">
+                              {Object.values(selectedBill.memberCategoryAmounts?.[member.uid] || {}).some(amt => parseFloat(amt) > 0) && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleSendMessage(selectedBill, member.uid)}
+                                    icon={<MessageSquare size={14} />}
+                                    className="px-2 py-1"
+                                    title={`Send WhatsApp message to ${getDisplayName(member)}`}
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handlePrintReceipt(member)}
+                                    icon={<Printer size={14} />}
+                                  >
+                                    Print
+                                  </Button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </td>
                       </tr>
@@ -788,9 +1002,11 @@ const RentBillList = ({ filterMemberId = null }) => {
           setShowSendMessageModal(false);
           setSelectedMembersForMessage([]);
           setSelectedBillForMessage(null);
+          setInitialMessageMemberId(null);
         }}
         members={allMembers}
         selectedMembers={selectedMembersForMessage}
+        initialMemberId={initialMessageMemberId}
         bill={selectedBillForMessage}
       />
     </div>

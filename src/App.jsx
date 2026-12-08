@@ -18,6 +18,7 @@ import { PantryProvider } from './context/PantryContext';
 
 // Components
 import AuthHandler from './components/AuthHandler';
+import { AppLayoutShell } from './components/Layout/Layout';
 
 // Pages
 import Login from './pages/Login';
@@ -415,123 +416,28 @@ function App() {
                     } 
                   />
 
-                  {/* Protected Routes - Main App */}
-                  <Route 
-                    path="/dashboard" 
+                  {/* Protected Routes - Main App with persistent Navbar & Sidebar */}
+                  <Route
                     element={
                       <ProtectedRoute>
-                        <Dashboard />
+                        <AppLayoutShell />
                       </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/profile" 
-                    element={
-                      <ProtectedRoute>
-                        <Profile />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/expenses" 
-                    element={
-                      <ProtectedRoute>
-                        <Expenses />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                  path="/debts" 
-                  element={
-                    <ProtectedRoute>
-                      <Debts />
-                    </ProtectedRoute>
-                  } 
-                />
-
-                <Route 
-                  path="/rent-bills" 
-                  element={
-                    <ProtectedRoute>
-                      <RentBills />
-                    </ProtectedRoute>
-                  } 
-                />
-
-                <Route 
-                  path="/members"
-                    element={
-                      <ProtectedRoute>
-                        <Members />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/reports" 
-                    element={
-                      <ProtectedRoute>
-                        <Reports />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/activity" 
-                    element={
-                      <ProtectedRoute>
-                        <Activity />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/settings" 
-                    element={
-                      <ProtectedRoute>
-                        <Settings />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/personal-expenses" 
-                    element={
-                      <ProtectedRoute>
-                        <PersonalExpenses />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/shopping-list" 
-                    element={
-                      <ProtectedRoute>
-                        <ShoppingList />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/meal-plan" 
-                    element={
-                      <ProtectedRoute>
-                        <MealPlan />
-                      </ProtectedRoute>
-                    } 
-                  />
-
-                  <Route 
-                    path="/pantry" 
-                    element={
-                      <ProtectedRoute>
-                        <Pantry />
-                      </ProtectedRoute>
-                    } 
-                  />
+                    }
+                  >
+                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/expenses" element={<Expenses />} />
+                    <Route path="/debts" element={<Debts />} />
+                    <Route path="/rent-bills" element={<RentBills />} />
+                    <Route path="/members" element={<Members />} />
+                    <Route path="/reports" element={<Reports />} />
+                    <Route path="/activity" element={<Activity />} />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="/personal-expenses" element={<PersonalExpenses />} />
+                    <Route path="/shopping-list" element={<ShoppingList />} />
+                    <Route path="/meal-plan" element={<MealPlan />} />
+                    <Route path="/pantry" element={<Pantry />} />
+                  </Route>
 
                   {/* Firebase OAuth Handler Routes (for popup callbacks) */}
                   {/* Firebase uses different handler URLs:

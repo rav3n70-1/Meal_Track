@@ -1,28 +1,31 @@
-// WhatsApp Business API Service Utility
-// Uses Meta's WhatsApp Cloud API (free tier available)
+// WhatsApp Business API & Direct Click-to-Chat Service Utility
+import { getDisplayName } from './displayName.js';
+
+// Feature flag: keep Meta Cloud API code intact but hidden/disabled until implemented later
+export const ENABLE_WHATSAPP_CLOUD_API = false;
 
 /**
  * Format phone number to WhatsApp format (with country code, no + or spaces)
  * @param {string} phoneNumber - Phone number to format
- * @returns {string} - Formatted phone number (e.g., 8801712345678)
+ * @returns {string | null} - Formatted phone number (e.g., 8801712345678)
  */
 export const formatPhoneNumber = (phoneNumber) => {
   if (!phoneNumber) return null;
-  
+
   // Remove all non-digit characters
-  let cleaned = phoneNumber.replace(/\D/g, '');
-  
+  let cleaned = String(phoneNumber).replace(/\D/g, '');
+  if (!cleaned) return null;
+
   // If number starts with 0, replace with country code (default: 880 for Bangladesh)
   if (cleaned.startsWith('0')) {
     cleaned = '880' + cleaned.substring(1);
   }
-  
+
   // If doesn't start with country code, add it (default: 880 for Bangladesh)
   if (!cleaned.startsWith('880') && cleaned.length === 10) {
     cleaned = '880' + cleaned;
   }
-  
-  // Remove leading + if present (WhatsApp API doesn't need it)
+
   return cleaned;
 };
 
@@ -33,10 +36,290 @@ export const formatPhoneNumber = (phoneNumber) => {
  */
 export const isValidPhoneNumber = (phoneNumber) => {
   if (!phoneNumber) return false;
-  const cleaned = phoneNumber.replace(/\D/g, '');
-  // Basic validation: should be 10-15 digits after cleaning
+  const cleaned = String(phoneNumber).replace(/\D/g, '');
   return cleaned.length >= 10 && cleaned.length <= 15;
 };
+
+/**
+ * Check whether Meta WhatsApp Cloud API env credentials are configured.
+ * @returns {boolean}
+ */
+export const hasWhatsAppCloudConfig = () => {
+  if (!ENABLE_WHATSAPP_CLOUD_API) return false;
+  return Boolean(
+    import.meta.env?.VITE_WHATSAPP_PHONE_NUMBER_ID &&
+    import.meta.env?.VITE_WHATSAPP_ACCESS_TOKEN
+  );
+};
+
+/**
+ * Build a direct wa.me click-to-chat URL with pre-filled encoded text.
+ * Works free without Meta Business API credentials.
+ * @param {string} phoneNumber
+ * @param {string} message
+ * @returns {string | null}
+ */
+export const buildWhatsAppDirectUrl = (phoneNumber, message = '') => {
+  if (!isValidPhoneNumber(phoneNumber)) return null;
+  const formatted = formatPhoneNumber(phoneNumber);
+  if (!formatted) return null;
+  const encoded = encodeURIComponent(String(message || '').trim());
+  return `https://wa.me/${formatted}?text=${encoded}`;
+};
+
+const formatDateReadable = (dateVal) => {
+  if (!dateVal) return 'N/A';
+  try {
+    const dt = typeof dateVal?.toDate === 'function' ? dateVal.toDate() : new Date(dateVal);
+    if (Number.isNaN(dt.getTime())) return 'N/A';
+    return dt.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return 'N/A';
+  }
+};
+
+/**
+ * Extract rich bill allocation & payment summary for a specific member.
+ */
+export const getMemberBillSummary = (member, bill) => {
+  const memberId = member?.uid || member?.id;
+  if (!bill || !memberId) return null;
+
+  const memberAmounts = bill.memberCategoryAmounts?.[memberId];
+  if (!memberAmounts) return null;
+
+  const totalAmount = Object.values(memberAmounts).reduce(
+    (sum, amt) => sum + (parseFloat(amt) || 0),
+    0
+  );
+  if (totalAmount <= 0) return null;
+
+  const memberPayments = bill.memberCategoryPayments?.[memberId] || {};
+  const paidAmount = Object.values(memberPayments).reduce(
+    (sum, amt) => sum + (parseFloat(amt) || 0),
+    0
+  );
+  const remainingAmount = Math.max(0, totalAmount - paidAmount);
+  const paymentStatus =
+    paidAmount >= totalAmount - 0.01 ? 'paid' : paidAmount > 0.01 ? 'partial' : 'unpaid';
+
+  let isOverdue = false;
+  if (bill.dueDate && paymentStatus !== 'paid') {
+    const due = new Date(bill.dueDate);
+    const today = new Date();
+    due.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+    isOverdue = !Number.isNaN(due.getTime()) && due < today;
+  }
+
+  const orderedCategories = Array.isArray(bill.categories)
+    ? bill.categories
+    : Object.keys(memberAmounts);
+
+  const lines = [];
+  orderedCategories.forEach((category) => {
+    const amt = parseFloat(memberAmounts[category]) || 0;
+    if (amt <= 0) return;
+    const paid = parseFloat(memberPayments[category]) || 0;
+    const rem = Math.max(0, amt - paid);
+
+    if (paid >= amt - 0.01) {
+      lines.push(`• ${category}: ৳${amt.toFixed(2)} (Paid)`);
+    } else if (paid > 0.01) {
+      lines.push(`• ${category}: ৳${amt.toFixed(2)} (Paid ৳${paid.toFixed(2)}, Due ৳${rem.toFixed(2)})`);
+    } else {
+      lines.push(`• ${category}: ৳${amt.toFixed(2)} (Due)`);
+    }
+  });
+
+  const categoryBreakdown = lines.length > 0 ? lines.join('\n') : '• No category breakdown';
+
+  return {
+    memberId,
+    totalAmount,
+    paidAmount,
+    remainingAmount,
+    paymentStatus,
+    isOverdue,
+    dueDate: formatDateReadable(bill.dueDate),
+    categoryBreakdown,
+    billDescription: bill.description || 'Bill',
+  };
+};
+
+/**
+ * Safely personalize a WhatsApp template for a member with bill/debt context.
+ */
+export const personalizeWhatsAppMessage = (
+  template = '',
+  { member = {}, bill = null, debtInfo = null, householdName = '' } = {}
+) => {
+  let text = String(template || '');
+  const memberName = getDisplayName(member);
+  const safeHousehold = householdName || bill?.householdName || 'Household';
+
+  text = text
+    .replace(/\{memberName\}/g, memberName)
+    .replace(/\{householdName\}/g, safeHousehold);
+
+  if (bill) {
+    const summary = getMemberBillSummary(member, bill);
+    const fallbackDue = formatDateReadable(bill.dueDate);
+    const statusLabel = summary
+      ? summary.paymentStatus === 'paid'
+        ? 'Paid'
+        : summary.paymentStatus === 'partial'
+        ? summary.isOverdue
+          ? 'Partially Paid (Overdue)'
+          : 'Partially Paid'
+        : summary.isOverdue
+        ? 'Overdue'
+        : 'Unpaid'
+      : 'Pending';
+
+    text = text
+      .replace(/\{billDescription\}/g, summary?.billDescription || bill.description || 'Bill')
+      .replace(/\{dueDate\}/g, summary?.dueDate || fallbackDue)
+      .replace(/\{totalAmount\}/g, `৳${(summary?.totalAmount || 0).toFixed(2)}`)
+      .replace(/\{paidAmount\}/g, `৳${(summary?.paidAmount || 0).toFixed(2)}`)
+      .replace(/\{remainingAmount\}/g, `৳${(summary?.remainingAmount || 0).toFixed(2)}`)
+      .replace(/\{paymentStatus\}/g, statusLabel)
+      .replace(/\{categoryBreakdown\}/g, summary?.categoryBreakdown || '');
+  }
+
+  if (debtInfo) {
+    const resolvedDebt =
+      typeof debtInfo === 'function'
+        ? debtInfo(member)
+        : debtInfo[member?.uid || member?.id] || debtInfo;
+    if (resolvedDebt) {
+      const amt = parseFloat(resolvedDebt.debtAmount || 0);
+      text = text
+        .replace(/\{debtAmount\}/g, `৳${amt.toFixed(2)}`)
+        .replace(/\{creditorName\}/g, resolvedDebt.creditorName || 'Household Member')
+        .replace(/\{debtDetails\}/g, resolvedDebt.debtDetails || 'Shared household balance');
+    }
+  }
+
+  // Clean up accidental 3+ consecutive newlines
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+};
+
+export const BILL_WHATSAPP_TEMPLATES = [
+  {
+    id: 'bill_reminder',
+    label: 'Bill Reminder',
+    build: () =>
+      `🏠 *{householdName} — Bill Reminder*\n\n` +
+      `Hello {memberName},\n\n` +
+      `This is a friendly reminder for *{billDescription}*:\n` +
+      `*Total Billed:* {totalAmount}\n` +
+      `*Paid:* {paidAmount}\n` +
+      `*Remaining Due:* {remainingAmount}\n` +
+      `*Due Date:* {dueDate}\n` +
+      `*Status:* {paymentStatus}\n\n` +
+      `*Breakdown:*\n{categoryBreakdown}\n\n` +
+      `Please settle the remaining balance on time. Thank you! 🙏`,
+  },
+  {
+    id: 'partial_followup',
+    label: 'Partial / Balance Due',
+    build: () =>
+      `📋 *{householdName} — Balance Update*\n\n` +
+      `Hi {memberName},\n\n` +
+      `Update on *{billDescription}*:\n` +
+      `• Total: {totalAmount}\n` +
+      `• Already Paid: {paidAmount}\n` +
+      `• *Remaining Due:* {remainingAmount}\n` +
+      `• Due Date: {dueDate}\n\n` +
+      `*Category Status:*\n{categoryBreakdown}\n\n` +
+      `Kindly clear the remaining balance at your earliest convenience. Thank you!`,
+  },
+  {
+    id: 'overdue_alert',
+    label: 'Overdue Notice',
+    build: () =>
+      `⚠️ *Payment Overdue — {billDescription}*\n\n` +
+      `Hello {memberName},\n\n` +
+      `Your payment for *{billDescription}* (Due: {dueDate}) is currently *{paymentStatus}*.\n\n` +
+      `*Remaining Balance:* {remainingAmount}\n\n` +
+      `*Breakdown:*\n{categoryBreakdown}\n\n` +
+      `Please complete your payment today or let the manager know. Thank you!`,
+  },
+  {
+    id: 'full_breakdown',
+    label: 'Full Breakdown',
+    build: () =>
+      `📊 *{billDescription} — Statement*\n\n` +
+      `Member: *{memberName}*\n` +
+      `Status: *{paymentStatus}*\n` +
+      `Due Date: {dueDate}\n\n` +
+      `*Itemized Categories:*\n{categoryBreakdown}\n\n` +
+      `*Summary:*\n` +
+      `• Total: {totalAmount}\n` +
+      `• Paid: {paidAmount}\n` +
+      `• Balance Due: {remainingAmount}\n\n` +
+      `Thank you!`,
+  },
+  {
+    id: 'payment_thanks',
+    label: 'Payment Thank You',
+    build: () =>
+      `✅ *Payment Confirmed — {billDescription}*\n\n` +
+      `Hello {memberName},\n\n` +
+      `Thank you for your payment! Here is your updated summary:\n` +
+      `• Total: {totalAmount}\n` +
+      `• Paid: {paidAmount}\n` +
+      `• Remaining: {remainingAmount}\n` +
+      `• Status: *{paymentStatus}*\n\n` +
+      `Appreciate your prompt settlement! 🙏`,
+  },
+];
+
+export const GENERAL_WHATSAPP_TEMPLATES = [
+  {
+    id: 'general_payment',
+    label: 'Payment Reminder',
+    build: () =>
+      `📋 *{householdName} — Payment Reminder*\n\n` +
+      `Hello {memberName},\n\n` +
+      `This is a reminder regarding your pending household bills/balances.\n` +
+      `Please check the MealTracker app and settle any outstanding amounts.\n\n` +
+      `Thank you! 🙏`,
+  },
+  {
+    id: 'general_account',
+    label: 'Account Update',
+    build: () =>
+      `📊 *{householdName} — Account Update*\n\n` +
+      `Hi {memberName},\n\n` +
+      `Please check your account in the app for updated bill allocations and recent payments.\n` +
+      `Let the manager know if you have any questions.\n\n` +
+      `Thank you!`,
+  },
+  {
+    id: 'general_notice',
+    label: 'Quick Notice',
+    build: () =>
+      `🔔 *{householdName} — Notice*\n\n` +
+      `Hello {memberName},\n\n` +
+      `Please review your latest household updates in the app when you get a moment.\n\n` +
+      `Thank you!`,
+  },
+];
+
+export const buildDebtReminderTemplate = () =>
+  `💸 *{householdName} — Debt Settlement Reminder*\n\n` +
+  `Hello {memberName},\n\n` +
+  `Friendly reminder regarding your household balance:\n` +
+  `• *Amount Owed:* {debtAmount}\n` +
+  `• *Owed To:* {creditorName}\n` +
+  `• *Details:* {debtDetails}\n\n` +
+  `Please settle at your convenience and record it in the app. Thank you! 🙏`;
 
 /**
  * Test WhatsApp API credentials
@@ -46,53 +329,47 @@ export const testWhatsAppCredentials = async () => {
   const phoneNumberId = import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN;
   const apiVersion = import.meta.env.VITE_WHATSAPP_API_VERSION || 'v21.0';
-  
+
   if (!phoneNumberId || !accessToken) {
     return {
       success: false,
-      message: 'Credentials not configured',
+      message: 'Cloud API credentials not configured in .env (Direct WhatsApp mode is still available)',
       details: {
         hasPhoneNumberId: !!phoneNumberId,
-        hasAccessToken: !!accessToken
-      }
+        hasAccessToken: !!accessToken,
+      },
     };
   }
-  
+
   try {
-    // Test by trying to get phone number info
     const testUrl = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}`;
-    console.log('🧪 Testing WhatsApp credentials...', { testUrl });
-    
     const response = await fetch(testUrl, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${accessToken}`
-      }
+        Authorization: `Bearer ${accessToken}`,
+      },
     });
-    
+
     const data = await response.json();
-    
+
     if (response.ok) {
-      console.log('✅ Credentials test successful:', data);
       return {
         success: true,
         message: 'Credentials are valid',
-        details: data
-      };
-    } else {
-      console.error('❌ Credentials test failed:', data);
-      return {
-        success: false,
-        message: data.error?.message || 'Invalid credentials',
-        details: data.error
+        details: data,
       };
     }
+
+    return {
+      success: false,
+      message: data.error?.message || 'Invalid credentials',
+      details: data.error,
+    };
   } catch (error) {
-    console.error('❌ Credentials test error:', error);
     return {
       success: false,
       message: error.message || 'Failed to test credentials',
-      details: { error: error.message }
+      details: { error: error.message },
     };
   }
 };
@@ -101,132 +378,83 @@ export const testWhatsAppCredentials = async () => {
  * Send WhatsApp message using Meta's WhatsApp Cloud API
  * @param {string} to - Recipient phone number
  * @param {string} message - Message content
- * @returns {Promise<boolean>} - True if sent successfully
  */
 export const sendWhatsAppMessage = async (to, message) => {
   if (!to || !message) {
-    const error = 'Phone number and message are required';
-    console.error(error);
-    throw new Error(error);
+    throw new Error('Phone number and message are required');
   }
-  
+
   if (!isValidPhoneNumber(to)) {
-    const error = `Invalid phone number format: ${to}`;
-    console.error(error);
-    throw new Error(error);
+    throw new Error(`Invalid phone number format: ${to}`);
   }
-  
+
   const phoneNumberId = import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN;
   const apiVersion = import.meta.env.VITE_WHATSAPP_API_VERSION || 'v21.0';
-  
-  // Check if credentials are configured
+
   if (!phoneNumberId || !accessToken) {
-    const error = 'WhatsApp API credentials not configured. Please check your .env file.';
-    console.error(error, {
-      hasPhoneNumberId: !!phoneNumberId,
-      hasAccessToken: !!accessToken,
-      phoneNumberIdLength: phoneNumberId?.length || 0,
-      accessTokenLength: accessToken?.length || 0
-    });
-    throw new Error(error);
+    throw new Error('WhatsApp Cloud API credentials not configured. Use Direct WhatsApp mode instead.');
   }
-  
+
   try {
     const formattedTo = formatPhoneNumber(to);
     if (!formattedTo) {
       throw new Error(`Invalid phone number: ${to}`);
     }
-    
+
     const apiUrl = `https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`;
-    
+
     const requestBody = {
       messaging_product: 'whatsapp',
       to: formattedTo,
       type: 'text',
       text: {
         preview_url: false,
-        body: message
-      }
+        body: message,
+      },
     };
-    
-    console.log('🔵 Making WhatsApp API call...', {
-      url: apiUrl,
-      method: 'POST',
-      to: formattedTo,
-      originalTo: to,
-      phoneNumberId,
-      apiVersion,
-      messageLength: message.length,
-      messagePreview: message.substring(0, 100) + (message.length > 100 ? '...' : ''),
-      tokenPreview: accessToken.substring(0, 20) + '...' // Only show first 20 chars for security
-    });
-    
+
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${accessToken}`
+        Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify(requestBody),
     });
-    
-    console.log('🟢 Received response:', {
-      status: response.status,
-      statusText: response.statusText,
-      ok: response.ok,
-      headers: Object.fromEntries(response.headers.entries())
-    });
-    
+
     let responseData;
     try {
       const responseText = await response.text();
-      console.log('📄 Response body (raw):', responseText);
       responseData = JSON.parse(responseText);
-    } catch (parseError) {
-      console.error('❌ Failed to parse response:', parseError);
+    } catch {
       throw new Error(`Invalid response from WhatsApp API: ${response.status} ${response.statusText}`);
     }
-    
-    console.log('📦 Parsed response data:', responseData);
-    
+
     if (!response.ok) {
       const errorMessage = responseData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
       const errorCode = responseData.error?.code;
       const errorType = responseData.error?.type;
       const errorDetails = responseData.error?.error_subcode || responseData.error?.error_user_msg;
       const fbtraceId = responseData.error?.fbtrace_id;
-      
-      console.error('❌ WhatsApp API error:', {
-        status: response.status,
-        statusText: response.statusText,
-        errorCode,
-        errorType,
-        errorMessage,
-        errorDetails,
-        fbtraceId,
-        fullError: responseData.error,
-        fullResponse: responseData
-      });
-      
-      // Provide more detailed error messages
+
       let userFriendlyError = errorMessage;
       if (errorCode === 131047) {
-        userFriendlyError = 'Recipient phone number is not registered on WhatsApp. Please verify the phone number.';
+        userFriendlyError = 'Recipient phone number is not registered on WhatsApp.';
       } else if (errorCode === 131026) {
-        userFriendlyError = 'Recipient phone number is invalid. Please check the phone number format.';
+        userFriendlyError = 'Recipient phone number is invalid.';
       } else if (errorCode === 190) {
-        userFriendlyError = 'Access token is invalid or expired. Please check your WhatsApp API credentials and restart the server.';
+        userFriendlyError = 'Access token is invalid or expired.';
       } else if (errorCode === 100) {
-        userFriendlyError = `Invalid parameter: ${errorMessage}. Please check the phone number and message format.`;
+        userFriendlyError = `Invalid parameter: ${errorMessage}`;
       } else if (errorType === 'OAuthException') {
-        userFriendlyError = `Authentication failed: ${errorMessage}. Please check your access token.`;
+        userFriendlyError = `Authentication failed: ${errorMessage}`;
       } else if (errorCode === 131031) {
-        userFriendlyError = 'Message template required. The recipient needs to have an active 24-hour session or you need to use a template message.';
+        userFriendlyError = 'Message template required (outside 24-hour customer care window).';
       } else if (errorCode === 131051) {
         userFriendlyError = 'Recipient phone number is not a valid WhatsApp number.';
       }
-      
+
       const fullError = new Error(userFriendlyError);
       fullError.errorCode = errorCode;
       fullError.errorType = errorType;
@@ -234,74 +462,36 @@ export const sendWhatsAppMessage = async (to, message) => {
       fullError.fbtraceId = fbtraceId;
       throw fullError;
     }
-    
-    // Check if response indicates success
-    if (responseData.messages && responseData.messages[0]?.id) {
-      console.log('✅ WhatsApp message sent successfully!', {
-        messageId: responseData.messages[0].id,
-        to: formattedTo,
-        status: 'sent',
-        contact: responseData.contacts?.[0]
-      });
-      return { success: true, data: responseData };
-    } else if (responseData.messages) {
-      console.warn('⚠️ WhatsApp API returned response but no message ID:', responseData);
-      return { success: true, data: responseData }; // Assume success if no error
-    } else {
-      console.error('❌ Unexpected response format:', responseData);
-      throw new Error('Unexpected response from WhatsApp API. Please check the console for details.');
-    }
+
+    return { success: true, data: responseData };
   } catch (error) {
-    console.error('❌ Error sending WhatsApp message:', {
-      error: error.message,
-      errorCode: error.errorCode,
-      errorType: error.errorType,
-      errorDetails: error.errorDetails,
-      fbtraceId: error.fbtraceId,
-      stack: error.stack,
-      to: formatPhoneNumber(to),
-      originalTo: to
-    });
-    
-    // If it's a network error, provide helpful message
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      throw new Error('Network error: Could not connect to WhatsApp API. Please check your internet connection and try again.');
+    if (error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError')) {
+      throw new Error('Network error: Could not connect to WhatsApp API.');
     }
-    
-    throw error; // Re-throw to allow caller to handle
+    throw error;
   }
 };
 
 /**
- * Send bill creation notification via WhatsApp
- * @param {Object} member - Member object with phone number
- * @param {Object} bill - Bill object
- * @param {number} memberAmount - Amount for this member
- * @returns {Promise<boolean>} - True if sent successfully
+ * Send bill creation notification via WhatsApp Cloud API (when configured)
  */
 export const sendBillCreationWhatsApp = async (member, bill, memberAmount) => {
-  if (!member?.mobileNumber) {
-    console.warn(`No mobile number for member ${member.name || member.uid}`);
+  if (!member?.mobileNumber || !hasWhatsAppCloudConfig()) {
     return false;
   }
-  
-  const memberName = member.nickname || member.name || 'Member';
-  const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  }) : 'N/A';
+
+  const memberName = getDisplayName(member);
+  const dueDate = formatDateReadable(bill.dueDate);
   const billDescription = bill.description || 'Bill';
-  
-  // Format categories and amounts if available
+
   let categoryBreakdown = '';
   if (bill.categories && bill.memberCategoryAmounts?.[member.uid]) {
     const memberAmounts = bill.memberCategoryAmounts[member.uid];
-    const categories = bill.categories.filter(cat => parseFloat(memberAmounts[cat]) > 0);
-    
+    const categories = bill.categories.filter((cat) => parseFloat(memberAmounts[cat]) > 0);
+
     if (categories.length > 0) {
       categoryBreakdown = '\n\nBreakdown:\n';
-      categories.forEach(category => {
+      categories.forEach((category) => {
         const amount = parseFloat(memberAmounts[category]) || 0;
         if (amount > 0) {
           categoryBreakdown += `• ${category}: ৳${amount.toFixed(2)}\n`;
@@ -309,16 +499,16 @@ export const sendBillCreationWhatsApp = async (member, bill, memberAmount) => {
       });
     }
   }
-  
-  const message = `🏠 *New Bill Created*\n\n` +
+
+  const message =
+    `🏠 *New Bill Created*\n\n` +
     `Hello ${memberName},\n\n` +
     `A new bill has been created for you:\n\n` +
     `*Description:* ${billDescription}\n` +
     `*Your Amount:* ৳${memberAmount.toFixed(2)}${categoryBreakdown}\n` +
     `*Due Date:* ${dueDate}\n\n` +
-    `Please make your payment on time.\n\n` +
-    `Thank you! 🙏`;
-  
+    `Please make your payment on time.\n\nThank you! 🙏`;
+
   try {
     const result = await sendWhatsAppMessage(member.mobileNumber, message);
     return result?.success || false;
@@ -329,37 +519,37 @@ export const sendBillCreationWhatsApp = async (member, bill, memberAmount) => {
 };
 
 /**
- * Send payment received notification via WhatsApp
- * @param {Object} member - Member object with phone number
- * @param {Object} bill - Bill object
- * @param {number} paymentAmount - Payment amount
- * @param {string} paymentStatus - 'partial' or 'full'
- * @param {number} remainingAmount - Remaining amount (if partial)
- * @returns {Promise<boolean>} - True if sent successfully
+ * Send payment received notification via WhatsApp Cloud API (when configured)
  */
-export const sendPaymentReceivedWhatsApp = async (member, bill, paymentAmount, paymentStatus, remainingAmount = 0) => {
-  if (!member?.mobileNumber) {
-    console.warn(`No mobile number for member ${member.name || member.uid}`);
+export const sendPaymentReceivedWhatsApp = async (
+  member,
+  bill,
+  paymentAmount,
+  paymentStatus,
+  remainingAmount = 0
+) => {
+  if (!member?.mobileNumber || !hasWhatsAppCloudConfig()) {
     return false;
   }
-  
-  const memberName = member.nickname || member.name || 'Member';
+
+  const memberName = getDisplayName(member);
   const billDescription = bill.description || 'Bill';
-  
-  let message = `💰 *Payment Received*\n\n` +
+
+  let message =
+    `💰 *Payment Received*\n\n` +
     `Hello ${memberName},\n\n` +
     `Payment received for: *${billDescription}*\n\n` +
     `*Payment Amount:* ৳${paymentAmount.toFixed(2)}\n`;
-  
+
   if (paymentStatus === 'full') {
-    message += `\n✅ *Status:* Full Payment Received\n\n` +
-      `Thank you for your payment! 🙏`;
+    message += `\n✅ *Status:* Full Payment Received\n\nThank you for your payment! 🙏`;
   } else {
-    message += `\n⏳ *Status:* Partial Payment Received\n` +
+    message +=
+      `\n⏳ *Status:* Partial Payment Received\n` +
       `*Remaining Amount:* ৳${remainingAmount.toFixed(2)}\n\n` +
       `Please pay the remaining amount at your earliest convenience.`;
   }
-  
+
   try {
     const result = await sendWhatsAppMessage(member.mobileNumber, message);
     return result?.success || false;
@@ -368,4 +558,3 @@ export const sendPaymentReceivedWhatsApp = async (member, bill, paymentAmount, p
     return false;
   }
 };
-

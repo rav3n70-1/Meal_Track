@@ -778,27 +778,69 @@ export const drawTable = (
       const primaryText = sanitizePdfText(cell.primaryText, '-');
       const secondaryText = sanitizePdfText(cell.secondaryText, '');
 
-      doc.setFont('helvetica', status === 'zero' ? 'normal' : 'bold');
-      doc.setFontSize(fontSize - 0.3);
-      doc.setTextColor(...primaryColor);
+      if (typeof cell.progress === 'number') {
+        // Line 1: Paid / Total fraction
+        let topFontSize = fontSize - 0.3;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(topFontSize);
+        while (topFontSize > 5.4 && doc.getTextWidth(primaryText) > colW - 2.0) {
+          topFontSize -= 0.4;
+          doc.setFontSize(topFontSize);
+        }
+        doc.setTextColor(...STATUS_STYLES.warning.text);
+        doc.text(primaryText, cx + colW / 2, ry + 3.2, {
+          align: 'center',
+          maxWidth: colW - 1.5,
+        });
 
-      if (secondaryText) {
-        doc.text(primaryText, cx + colW / 2, ry + rowH / 2 - 0.9, {
-          align: 'center',
-          maxWidth: colW - 1.5,
-        });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(Math.max(5.6, fontSize - 1.7));
-        doc.setTextColor(...COLORS.inkMuted);
-        doc.text(secondaryText, cx + colW / 2, ry + rowH / 2 + 2.4, {
-          align: 'center',
-          maxWidth: colW - 1.5,
-        });
+        // Line 2: Due remaining
+        if (secondaryText) {
+          let dueFontSize = Math.max(5.4, fontSize - 1.3);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(dueFontSize);
+          doc.setTextColor(...STATUS_STYLES.danger.text);
+          doc.text(secondaryText, cx + colW / 2, ry + 6.3, {
+            align: 'center',
+            maxWidth: colW - 1.5,
+          });
+        }
+
+        // Bottom thin progress bar
+        const barW = Math.max(6, colW - 4.4);
+        const barH = 1.1;
+        const barX = cx + (colW - barW) / 2;
+        const barY = ry + rowH - 2.1;
+        const clampedPct = Math.min(100, Math.max(0, cell.progress));
+        doc.setFillColor(253, 230, 138);
+        doc.roundedRect(barX, barY, barW, barH, 0.55, 0.55, 'F');
+        if (clampedPct > 0) {
+          const fillW = Math.max(barH, (barW * clampedPct) / 100);
+          doc.setFillColor(...STATUS_STYLES.warning.dot);
+          doc.roundedRect(barX, barY, Math.min(barW, fillW), barH, 0.55, 0.55, 'F');
+        }
       } else {
-        doc.text(primaryText, cx + colW / 2, ry + rowH / 2 + 0.8, {
-          align: 'center',
-          maxWidth: colW - 1.5,
-        });
+        doc.setFont('helvetica', status === 'zero' ? 'normal' : 'bold');
+        doc.setFontSize(fontSize - 0.3);
+        doc.setTextColor(...primaryColor);
+
+        if (secondaryText) {
+          doc.text(primaryText, cx + colW / 2, ry + rowH / 2 - 0.9, {
+            align: 'center',
+            maxWidth: colW - 1.5,
+          });
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(Math.max(5.6, fontSize - 1.7));
+          doc.setTextColor(...COLORS.inkMuted);
+          doc.text(secondaryText, cx + colW / 2, ry + rowH / 2 + 2.4, {
+            align: 'center',
+            maxWidth: colW - 1.5,
+          });
+        } else {
+          doc.text(primaryText, cx + colW / 2, ry + rowH / 2 + 0.8, {
+            align: 'center',
+            maxWidth: colW - 1.5,
+          });
+        }
       }
       return;
     }
@@ -839,7 +881,7 @@ export const drawTable = (
     const preparedCells = cells.map((cell, cIdx) => {
       const col = columns[cIdx];
       const type = cell?.type || col.type || 'text';
-      if (type === 'matrixCell' && cell?.secondaryText) {
+      if (type === 'matrixCell' && (cell?.secondaryText || typeof cell?.progress === 'number')) {
         hasTwoLineMatrix = true;
         return cell;
       }
@@ -859,7 +901,7 @@ export const drawTable = (
     });
 
     const lineH = fontSize * 0.42 + 0.4;
-    const minRowH = hasTwoLineMatrix ? 8.8 : 6.6;
+    const minRowH = hasTwoLineMatrix ? 10.6 : 6.6;
     const rowH = Math.max(minRowH, maxLines * lineH + cellPadY * 2);
 
     ensureSpace(ctx, rowH, () => drawHeaderBar());

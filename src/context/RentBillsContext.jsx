@@ -384,11 +384,18 @@ export const RentBillsProvider = ({ children }) => {
           id: doc.id,
           ...doc.data()
         }));
-        // Sort by due date
+        // Sort newest created first, fallback to latest dueDate
+        const toMillis = (val) => {
+          if (!val) return 0;
+          if (typeof val?.toMillis === 'function') return val.toMillis();
+          if (typeof val?.seconds === 'number') return val.seconds * 1000;
+          const ms = new Date(val).getTime();
+          return Number.isNaN(ms) ? 0 : ms;
+        };
         billsData.sort((a, b) => {
-          if (!a.dueDate) return 1;
-          if (!b.dueDate) return -1;
-          return new Date(a.dueDate) - new Date(b.dueDate);
+          const createdDiff = toMillis(b.createdAt) - toMillis(a.createdAt);
+          if (createdDiff !== 0) return createdDiff;
+          return toMillis(b.dueDate) - toMillis(a.dueDate);
         });
         setRentBills(billsData);
       },

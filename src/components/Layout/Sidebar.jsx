@@ -1,5 +1,5 @@
 // Sidebar navigation component
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { 
   Home, 
@@ -29,6 +29,21 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   // Track if we're on mobile/tablet for responsive sidebar
   const [isMobile, setIsMobile] = useState(false);
+  const asideRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const saved = sessionStorage.getItem('mealtracker_sidebar_scroll');
+    if (saved && asideRef.current) {
+      const top = parseInt(saved, 10);
+      if (!Number.isNaN(top)) {
+        asideRef.current.scrollTop = top;
+      }
+    }
+  }, []);
+
+  const handleSidebarScroll = (e) => {
+    sessionStorage.setItem('mealtracker_sidebar_scroll', String(e.currentTarget.scrollTop));
+  };
 
   useEffect(() => {
     // Check initial screen size
@@ -104,6 +119,8 @@ const Sidebar = ({ isOpen, onClose }) => {
 
       {/* Sidebar */}
       <motion.aside
+        ref={asideRef}
+        onScroll={handleSidebarScroll}
         initial={false}
         animate={{
           x: isMobile ? (isOpen ? 0 : -280) : 0,
@@ -146,11 +163,8 @@ const Sidebar = ({ isOpen, onClose }) => {
                           ? 'bg-primary text-primary-foreground shadow-sm'
                           : 'hover:bg-accent text-foreground'
                       }`}
-                      whileHover={{ scale: 1.02, x: 5 }}
+                      whileHover={{ scale: 1.02, x: 4 }}
                       whileTap={{ scale: 0.98 }}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.05 }}
                     >
                       <Icon size={20} />
                       <span className="font-medium text-sm">{item.label}</span>

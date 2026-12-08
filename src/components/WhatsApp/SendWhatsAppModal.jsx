@@ -1,201 +1,357 @@
-// Modal component for sending manual WhatsApp messages to members
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { MessageSquare, Send, X, User, Phone, CheckCircle, AlertCircle } from 'lucide-react';
+// Upgraded Hybrid WhatsApp Modal (Direct wa.me Click-to-Chat + Meta Cloud API)
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  MessageSquare,
+  Send,
+  X,
+  User,
+  Phone,
+  CheckCircle,
+  AlertCircle,
+  ExternalLink,
+  Copy,
+  Save,
+  Eye,
+  Sparkles,
+} from 'lucide-react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
-import Input from '../ui/Input';
-import { sendWhatsAppMessage, testWhatsAppCredentials } from '../../utils/whatsappService';
+import {
+  ENABLE_WHATSAPP_CLOUD_API,
+  sendWhatsAppMessage,
+  testWhatsAppCredentials,
+  hasWhatsAppCloudConfig,
+  buildWhatsAppDirectUrl,
+  isValidPhoneNumber,
+  getMemberBillSummary,
+  personalizeWhatsAppMessage,
+  BILL_WHATSAPP_TEMPLATES,
+  GENERAL_WHATSAPP_TEMPLATES,
+  buildDebtReminderTemplate,
+} from '../../utils/whatsappService';
+import { useHousehold } from '../../context/HouseholdContext';
+import { useRentBills } from '../../context/RentBillsContext';
 import { getDisplayName } from '../../utils/displayName';
 import toast from 'react-hot-toast';
 
-const SendWhatsAppModal = ({ isOpen, onClose, members = [], selectedMembers = [], bill = null }) => {
+const SendWhatsAppModal = ({
+  isOpen,
+  onClose,
+  members = [],
+  selectedMembers = [],
+  initialMemberId = null,
+  bill = null,
+  debtContext = null,
+  initialMessage = '',
+  title = 'Send WhatsApp Message',
+}) => {
+  const { household, updateMember } = useHousehold();
+  const { updateRentBillMember } = useRentBills();
+
+  const cloudConfigured = ENABLE_WHATSAPP_CLOUD_API && hasWhatsAppCloudConfig();
+  const [deliveryMode, setDeliveryMode] = useState(cloudConfigured ? 'api' : 'direct');
+  const [recipientFilter, setRecipientFilter] = useState('unpaid_partial');
   const [message, setMessage] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
+  const [previewMemberId, setPreviewMemberId] = useState(null);
   const [sending, setSending] = useState(false);
-  const [sendStatus, setSendStatus] = useState({}); // Track status for each member
+  const [sendStatus, setSendStatus] = useState({}); // { [id]: 'sent' | 'opened' | 'error' }
+  const [sendErrors, setSendErrors] = useState({}); // { [id]: string }
+  const [inlinePhones, setInlinePhones] = useState({}); // { [id]: string }
+  const [savingPhoneId, setSavingPhoneId] = useState(null);
 
-  // Filter members with phone numbers
-  const membersWithPhone = members.filter(m => m.mobileNumber);
+  const textareaRef = useRef(null);
+  const initializedOpenRef = useRef(false);
 
-  // Debug: Log when modal opens and on mount
-  useEffect(() => {
-    console.log('📱 SendWhatsAppModal component rendered/mounted', {
-      isOpen,
-      membersCount: members.length,
-      membersWithPhoneCount: membersWithPhone.length,
-      selectedMembersCount: selectedMembers.length,
-      hasBill: !!bill
+  const getMemberId = (m) => m?.uid || m?.id;
+
+  // Enrich members with bill summary when bill is present
+  const enrichedMembers = useMemo(() => {
+    return (Array.isArray(members) ? members : []).map((m) => {
+      const id = getMemberId(m);
+      const summary = bill ? getMemberBillSummary(m, bill) : null;
+      return { member: m, id, summary };
     });
-    
-    if (isOpen) {
-      console.log('🔓 SendWhatsAppModal opened', {
-        membersCount: members.length,
-        membersWithPhoneCount: membersWithPhone.length,
-        selectedMembersCount: selectedMembers.length,
-        hasBill: !!bill,
-        phoneNumberId: import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID,
-        hasAccessToken: !!import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN,
-        accessTokenLength: import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN?.length || 0
-      });
-      
-      // Test if console is working
-      console.log('✅ Console is working! If you see this, console logging is enabled.');
-      console.warn('⚠️ This is a warning test');
-      console.error('❌ This is an error test (not a real error)');
+  }, [members, bill]);
+
+  // Members relevant to current context (for bill: billed members; otherwise all members)
+  const scopedMembers = useMemo(() => {
+    if (!bill) return enrichedMembers;
+    const billed = enrichedMembers.filter((e) => e.summary !== null);
+    return billed.length > 0 ? billed : enrichedMembers;
+  }, [bill, enrichedMembers]);
+
+  // Apply smart recipient filter when bill exists
+  const filteredMembers = useMemo(() => {
+    if (!bill) return scopedMembers;
+    if (recipientFilter === 'unpaid_partial') {
+      return scopedMembers.filter(
+        (e) => e.summary && (e.summary.paymentStatus === 'unpaid' || e.summary.paymentStatus === 'partial')
+      );
     }
-  }, [isOpen, members.length, membersWithPhone.length, selectedMembers.length, bill]);
-
-  // Helper function to format bill information for a member
-  const getBillInfoForMember = (member) => {
-    if (!bill || !member) return null;
-
-    const memberAmounts = bill.memberCategoryAmounts?.[member.uid];
-    if (!memberAmounts) return null;
-
-    const memberTotal = Object.values(memberAmounts).reduce((sum, amt) => sum + (parseFloat(amt) || 0), 0);
-    if (memberTotal <= 0) return null;
-
-    // Get category breakdown
-    let categoryBreakdown = '';
-    if (bill.categories && memberAmounts) {
-      const categories = bill.categories.filter(cat => parseFloat(memberAmounts[cat]) > 0);
-      if (categories.length > 0) {
-        categoryBreakdown = '\n\nBreakdown:\n';
-        categories.forEach(category => {
-          const amount = parseFloat(memberAmounts[category]) || 0;
-          if (amount > 0) {
-            categoryBreakdown += `• ${category}: ৳${amount.toFixed(2)}\n`;
-          }
-        });
-      }
+    if (recipientFilter === 'paid') {
+      return scopedMembers.filter((e) => e.summary && e.summary.paymentStatus === 'paid');
     }
+    return scopedMembers;
+  }, [bill, scopedMembers, recipientFilter]);
 
-    // Get payment status
-    const memberPayments = bill.memberCategoryPayments?.[member.uid] || {};
-    const paidAmount = Object.values(memberPayments).reduce((sum, amt) => sum + (parseFloat(amt) || 0), 0);
-    const remainingAmount = Math.max(0, memberTotal - paidAmount);
-    const paymentStatus = paidAmount >= memberTotal - 0.01 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid';
+  const membersWithPhone = useMemo(
+    () => filteredMembers.filter((e) => Boolean(e.member?.mobileNumber)),
+    [filteredMembers]
+  );
 
-    const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }) : 'N/A';
+  const missingPhoneMembers = useMemo(
+    () => filteredMembers.filter((e) => !e.member?.mobileNumber),
+    [filteredMembers]
+  );
 
-    return {
-      totalAmount: memberTotal,
-      paidAmount: paidAmount,
-      remainingAmount: remainingAmount,
-      paymentStatus: paymentStatus,
-      dueDate: dueDate,
-      categoryBreakdown: categoryBreakdown,
-      billDescription: bill.description || 'Bill'
-    };
-  };
-
-  // Initialize selected members
-  useEffect(() => {
-    if (selectedMembers && selectedMembers.length > 0) {
-      // If specific members are passed, select only those with phone numbers
-      const validIds = selectedMembers
-        .filter(m => m.mobileNumber)
-        .map(m => m.uid || m.id);
-      setSelectedMemberIds(validIds);
-    } else if (membersWithPhone.length > 0) {
-      // If no specific members, select all members with phone numbers by default
-      setSelectedMemberIds(membersWithPhone.map(m => m.uid || m.id));
-    }
-  }, [selectedMembers, membersWithPhone]);
-
-  // Reset form when modal closes
+  // Initialize ONLY when modal transitions from closed -> open (prevents resetting selection while typing!)
   useEffect(() => {
     if (!isOpen) {
+      initializedOpenRef.current = false;
       setMessage('');
       setSendStatus({});
+      setSendErrors({});
       setSelectedMemberIds([]);
+      setPreviewMemberId(null);
+      setInlinePhones({});
+      return;
     }
-  }, [isOpen]);
+
+    if (initializedOpenRef.current) return;
+    initializedOpenRef.current = true;
+
+    setDeliveryMode(ENABLE_WHATSAPP_CLOUD_API && hasWhatsAppCloudConfig() ? 'api' : 'direct');
+    setSendStatus({});
+    setSendErrors({});
+
+    if (initialMemberId) {
+      setRecipientFilter('all_billed');
+      const target = enrichedMembers.find((e) => e.id === initialMemberId);
+      setSelectedMemberIds(target?.member?.mobileNumber ? [initialMemberId] : []);
+      setPreviewMemberId(initialMemberId);
+    } else if (bill) {
+      const unpaidOrPartial = scopedMembers.filter(
+        (e) => e.summary && e.summary.paymentStatus !== 'paid'
+      );
+      const useFilter = unpaidOrPartial.length > 0 ? 'unpaid_partial' : 'all_billed';
+      setRecipientFilter(useFilter);
+
+      const defaultPool = useFilter === 'unpaid_partial' ? unpaidOrPartial : scopedMembers;
+      const defaultSelected = defaultPool
+        .filter((e) => e.member?.mobileNumber)
+        .map((e) => e.id);
+      setSelectedMemberIds(defaultSelected);
+      setPreviewMemberId(defaultSelected[0] || defaultPool[0]?.id || null);
+    } else if (selectedMembers && selectedMembers.length > 0) {
+      const validIds = selectedMembers.filter((m) => m?.mobileNumber).map(getMemberId);
+      setSelectedMemberIds(validIds);
+      setPreviewMemberId(validIds[0] || getMemberId(selectedMembers[0]) || null);
+    } else {
+      const validIds = scopedMembers.filter((e) => e.member?.mobileNumber).map((e) => e.id);
+      setSelectedMemberIds(validIds);
+      setPreviewMemberId(validIds[0] || scopedMembers[0]?.id || null);
+    }
+
+    if (initialMessage) {
+      setMessage(initialMessage);
+    } else if (debtContext) {
+      setMessage(buildDebtReminderTemplate());
+    } else if (bill) {
+      setMessage(BILL_WHATSAPP_TEMPLATES[0].build());
+    } else {
+      setMessage(GENERAL_WHATSAPP_TEMPLATES[0].build());
+    }
+  }, [
+    isOpen,
+    bill,
+    debtContext,
+    initialMemberId,
+    initialMessage,
+    selectedMembers,
+    enrichedMembers,
+    scopedMembers,
+  ]);
+
+  // Keep previewMemberId valid as selection changes
+  useEffect(() => {
+    if (!isOpen) return;
+    if (selectedMemberIds.length > 0 && !selectedMemberIds.includes(previewMemberId)) {
+      setPreviewMemberId(selectedMemberIds[0]);
+    } else if (selectedMemberIds.length === 0 && !previewMemberId && filteredMembers[0]) {
+      setPreviewMemberId(filteredMembers[0].id);
+    }
+  }, [isOpen, selectedMemberIds, previewMemberId, filteredMembers]);
+
+  const handleFilterChange = (nextFilter) => {
+    setRecipientFilter(nextFilter);
+    if (!bill) return;
+    const pool = scopedMembers.filter((e) => {
+      if (nextFilter === 'unpaid_partial') {
+        return e.summary && e.summary.paymentStatus !== 'paid';
+      }
+      if (nextFilter === 'paid') {
+        return e.summary && e.summary.paymentStatus === 'paid';
+      }
+      return true;
+    });
+    const nextIds = pool.filter((e) => e.member?.mobileNumber).map((e) => e.id);
+    setSelectedMemberIds(nextIds);
+    if (nextIds.length > 0) setPreviewMemberId(nextIds[0]);
+  };
 
   const handleMemberToggle = (memberId) => {
-    setSelectedMemberIds(prev => {
-      if (prev.includes(memberId)) {
-        return prev.filter(id => id !== memberId);
-      } else {
-        return [...prev, memberId];
-      }
-    });
+    setSelectedMemberIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
   };
 
   const handleSelectAll = () => {
-    if (selectedMemberIds.length === membersWithPhone.length) {
-      setSelectedMemberIds([]);
+    const visibleIds = membersWithPhone.map((e) => e.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedMemberIds.includes(id));
+    if (allSelected) {
+      setSelectedMemberIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
     } else {
-      setSelectedMemberIds(membersWithPhone.map(m => m.uid || m.id));
+      setSelectedMemberIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
     }
   };
 
-  const handleSend = async (e) => {
-    // Prevent form submission if called from form
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
+  const handleSaveInlinePhone = async (entry) => {
+    const phone = (inlinePhones[entry.id] || '').trim();
+    if (!isValidPhoneNumber(phone)) {
+      toast.error('Please enter a valid phone number (e.g., 017XXXXXXXX)');
+      return;
     }
 
-    console.log('🖱️ handleSend function called!', {
-      message: message.trim(),
-      selectedMemberIds,
-      messageLength: message.length,
-      timestamp: new Date().toISOString()
+    setSavingPhoneId(entry.id);
+    try {
+      if (entry.member?.isRentOnly) {
+        await updateRentBillMember(entry.id, { mobileNumber: phone });
+      } else {
+        await updateMember(entry.id, { mobileNumber: phone });
+      }
+      setSelectedMemberIds((prev) => (prev.includes(entry.id) ? prev : [...prev, entry.id]));
+      setInlinePhones((prev) => {
+        const next = { ...prev };
+        delete next[entry.id];
+        return next;
+      });
+      toast.success(`Saved phone number for ${getDisplayName(entry.member)}`);
+    } catch (error) {
+      toast.error(error.message || 'Failed to save phone number');
+    } finally {
+      setSavingPhoneId(null);
+    }
+  };
+
+  const insertPlaceholder = (token) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setMessage((prev) => `${prev}${prev && !prev.endsWith(' ') && !prev.endsWith('\n') ? ' ' : ''}${token}`);
+      return;
+    }
+    const start = el.selectionStart ?? message.length;
+    const end = el.selectionEnd ?? message.length;
+    const next = message.slice(0, start) + token + message.slice(end);
+    setMessage(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + token.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const getPersonalizedText = (member) =>
+    personalizeWhatsAppMessage(message, {
+      member,
+      bill,
+      debtInfo: debtContext,
+      householdName: household?.name || bill?.householdName || '',
     });
 
+  const handleCopyForMember = async (member) => {
+    const text = getPersonalizedText(member);
+    if (!text) {
+      toast.error('Please enter a message first');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied message for ${getDisplayName(member)}`);
+    } catch {
+      toast.error('Failed to copy to clipboard');
+    }
+  };
+
+  const handleOpenDirectForMember = (member) => {
+    const text = getPersonalizedText(member);
+    if (!text) {
+      toast.error('Please enter a message first');
+      return false;
+    }
+    const url = buildWhatsAppDirectUrl(member?.mobileNumber, text);
+    if (!url) {
+      toast.error(`Invalid phone number for ${getDisplayName(member)}`);
+      return false;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    const id = getMemberId(member);
+    setSendStatus((prev) => ({ ...prev, [id]: 'opened' }));
+    return true;
+  };
+
+  const selectedEntries = useMemo(
+    () =>
+      enrichedMembers.filter(
+        (e) => selectedMemberIds.includes(e.id) && Boolean(e.member?.mobileNumber)
+      ),
+    [enrichedMembers, selectedMemberIds]
+  );
+
+  const pendingDirectQueue = useMemo(
+    () => selectedEntries.filter((e) => sendStatus[e.id] !== 'opened'),
+    [selectedEntries, sendStatus]
+  );
+
+  const handleOpenNextDirect = () => {
     if (!message.trim()) {
-      console.warn('⚠️ Message is empty');
       toast.error('Please enter a message');
       return;
     }
+    if (selectedEntries.length === 0) {
+      toast.error('Please select at least one member with a phone number');
+      return;
+    }
+    const nextEntry = pendingDirectQueue[0] || selectedEntries[0];
+    const opened = handleOpenDirectForMember(nextEntry.member);
+    if (opened) {
+      const doneCount = selectedEntries.filter(
+        (e) => e.id === nextEntry.id || sendStatus[e.id] === 'opened'
+      ).length;
+      if (doneCount === selectedEntries.length) {
+        toast.success(`Opened WhatsApp for all ${selectedEntries.length} member(s)`);
+      }
+    }
+  };
 
-    if (selectedMemberIds.length === 0) {
-      console.warn('⚠️ No members selected');
-      toast.error('Please select at least one member');
+  const handleCloudApiSend = async () => {
+    if (!message.trim()) {
+      toast.error('Please enter a message');
+      return;
+    }
+    if (selectedEntries.length === 0) {
+      toast.error('Please select at least one member with a phone number');
       return;
     }
 
-    console.log('🚀 Starting to send WhatsApp messages...', {
-      selectedMemberIds,
-      messageLength: message.length,
-      membersCount: selectedMemberIds.length,
-      messagePreview: message.substring(0, 50)
-    });
-
     setSending(true);
     setSendStatus({});
+    setSendErrors({});
 
-    const selectedMembersList = membersWithPhone.filter(m => 
-      selectedMemberIds.includes(m.uid || m.id)
-    );
-
-    console.log('📋 Selected members:', selectedMembersList.map(m => ({
-      name: getDisplayName(m),
-      uid: m.uid,
-      mobileNumber: m.mobileNumber
-    })));
-
-    // Test credentials first (only in development)
     if (import.meta.env.DEV) {
-      try {
-        console.log('🧪 Testing credentials before sending...');
-        const credentialTest = await testWhatsAppCredentials();
-        if (!credentialTest.success) {
-          toast.error(`Credentials test failed: ${credentialTest.message}. Check console for details.`, { duration: 8000 });
-          console.error('❌ Credentials test failed:', credentialTest);
-          setSending(false);
-          return;
-        }
-        console.log('✅ Credentials test passed:', credentialTest.details);
-      } catch (error) {
-        console.error('❌ Error testing credentials:', error);
-        toast.error('Failed to verify credentials. Please check the console.', { duration: 6000 });
+      const credCheck = await testWhatsAppCredentials();
+      if (!credCheck.success) {
+        toast.error(credCheck.message || 'Cloud API credentials invalid. Switching to Direct WhatsApp is recommended.');
         setSending(false);
         return;
       }
@@ -204,502 +360,454 @@ const SendWhatsAppModal = ({ isOpen, onClose, members = [], selectedMembers = []
     let successCount = 0;
     let failCount = 0;
 
-    // Send messages sequentially to avoid rate limiting
-    for (const member of selectedMembersList) {
+    for (const entry of selectedEntries) {
+      const text = getPersonalizedText(entry.member);
       try {
-        // Personalize message for each member if bill context exists
-        let messageToSend = message.trim();
-        const memberName = member.nickname || member.name || 'Member';
-        
-        // If bill exists, personalize the message with member-specific data
-        if (bill) {
-          const billInfo = getBillInfoForMember(member);
-          if (billInfo) {
-            // Replace placeholders first
-            messageToSend = messageToSend.replace(/\{memberName\}/g, memberName);
-            messageToSend = messageToSend.replace(/\{totalAmount\}/g, `৳${billInfo.totalAmount.toFixed(2)}`);
-            messageToSend = messageToSend.replace(/\{paidAmount\}/g, `৳${billInfo.paidAmount.toFixed(2)}`);
-            messageToSend = messageToSend.replace(/\{remainingAmount\}/g, `৳${billInfo.remainingAmount.toFixed(2)}`);
-            messageToSend = messageToSend.replace(/\{dueDate\}/g, billInfo.dueDate);
-            messageToSend = messageToSend.replace(/\{billDescription\}/g, billInfo.billDescription);
-            messageToSend = messageToSend.replace(/\{paymentStatus\}/g, 
-              billInfo.paymentStatus === 'paid' ? 'Paid' : 
-              billInfo.paymentStatus === 'partial' ? 'Partial Payment' : 'Unpaid');
-            messageToSend = messageToSend.replace(/\{categoryBreakdown\}/g, billInfo.categoryBreakdown || '');
-            
-            // Auto-replace amounts in template messages (detect if message contains bill data patterns)
-            // Replace Total Amount with member-specific amount and breakdown
-            if (messageToSend.includes('*Total Amount:*')) {
-              // Replace Total Amount line and any following breakdown lines until next *field* or blank line
-              const totalAmountPattern = /\*Total Amount:\*[^\n]*(?:\n(?!\*)[^\n]*)*/g;
-              const replacement = `*Total Amount:* ৳${billInfo.totalAmount.toFixed(2)}${billInfo.categoryBreakdown}`;
-              messageToSend = messageToSend.replace(totalAmountPattern, replacement);
-            }
-            
-            // Replace Amount Paid
-            if (messageToSend.includes('*Amount Paid:*')) {
-              messageToSend = messageToSend.replace(
-                /\*Amount Paid:\*[^\n]*/g,
-                `*Amount Paid:* ৳${billInfo.paidAmount.toFixed(2)}`
-              );
-            }
-            
-            // Replace Remaining Amount
-            if (messageToSend.includes('*Remaining Amount:*')) {
-              messageToSend = messageToSend.replace(
-                /\*Remaining Amount:\*[^\n]*/g,
-                `*Remaining Amount:* ৳${billInfo.remainingAmount.toFixed(2)}`
-              );
-            }
-            
-            // Replace Payment Status
-            if (messageToSend.includes('*Payment Status:*')) {
-              const statusText = billInfo.paymentStatus === 'paid' ? 'Paid' : 
-                               billInfo.paymentStatus === 'partial' ? 'Partial Payment' : 'Unpaid';
-              messageToSend = messageToSend.replace(
-                /\*Payment Status:\*[^\n]*/g,
-                `*Payment Status:* ${statusText}`
-              );
-            }
-            
-            // Replace Due Date
-            if (messageToSend.includes('*Due Date:*')) {
-              messageToSend = messageToSend.replace(
-                /\*Due Date:\*[^\n]*/g,
-                `*Due Date:* ${billInfo.dueDate}`
-              );
-            }
-            
-            // Replace Description
-            if (messageToSend.includes('*Description:*')) {
-              messageToSend = messageToSend.replace(
-                /\*Description:\*[^\n]*/g,
-                `*Description:* ${billInfo.billDescription}`
-              );
-            }
-            
-            // Replace Bill description in "Bill: *description*" format
-            if (messageToSend.includes('Bill: *')) {
-              messageToSend = messageToSend.replace(
-                /Bill: \*[^\*]+\*/g,
-                `Bill: *${billInfo.billDescription}*`
-              );
-            }
-          }
-        } else {
-          // Even without bill context, replace member name placeholder
-          messageToSend = messageToSend.replace(/\{memberName\}/g, memberName);
-        }
-        
-        console.log(`📤 Sending message to ${getDisplayName(member)}...`, {
-          member: getDisplayName(member),
-          mobileNumber: member.mobileNumber,
-          messageLength: messageToSend.length
-        });
-
-        const result = await sendWhatsAppMessage(member.mobileNumber, messageToSend);
-        
-        console.log(`📥 Result for ${getDisplayName(member)}:`, result);
-        
-        setSendStatus(prev => ({
-          ...prev,
-          [member.uid || member.id]: result?.success ? 'success' : 'error'
-        }));
-
+        const result = await sendWhatsAppMessage(entry.member.mobileNumber, text);
         if (result?.success) {
           successCount++;
-          console.log(`✅ Successfully sent to ${getDisplayName(member)}`);
+          setSendStatus((prev) => ({ ...prev, [entry.id]: 'sent' }));
         } else {
           failCount++;
-          console.error(`❌ Failed to send to ${getDisplayName(member)}`);
+          setSendStatus((prev) => ({ ...prev, [entry.id]: 'error' }));
+          setSendErrors((prev) => ({ ...prev, [entry.id]: 'Failed to send' }));
         }
-
-        // Small delay between messages to avoid rate limiting
-        if (selectedMembersList.length > 1) {
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-      } catch (error) {
-        console.error(`Failed to send message to ${member.name}:`, error);
-        const errorMessage = error.message || 'Unknown error occurred';
-        toast.error(`Failed to send to ${getDisplayName(member)}: ${errorMessage}`, {
-          duration: 5000
-        });
-        setSendStatus(prev => ({
-          ...prev,
-          [member.uid || member.id]: 'error'
-        }));
+      } catch (err) {
         failCount++;
+        setSendStatus((prev) => ({ ...prev, [entry.id]: 'error' }));
+        setSendErrors((prev) => ({
+          ...prev,
+          [entry.id]: err?.message || 'Send failed',
+        }));
+      }
+
+      if (selectedEntries.length > 1) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
       }
     }
 
     setSending(false);
 
     if (successCount > 0 && failCount === 0) {
-      toast.success(`Message sent successfully to ${successCount} member(s)`);
+      toast.success(`Sent WhatsApp message to ${successCount} member(s)`);
       onClose();
     } else if (successCount > 0 && failCount > 0) {
-      toast.error(`Message sent to ${successCount} member(s), failed for ${failCount} member(s)`);
+      toast.error(`Sent to ${successCount}, failed for ${failCount}. Use wa.me fallback below.`);
     } else {
-      toast.error('Failed to send message to all members');
+      toast.error('Cloud API send failed. Use the Direct wa.me fallback button on each member.');
     }
   };
 
-  const getStatusIcon = (memberId) => {
-    const status = sendStatus[memberId];
-    if (status === 'success') {
-      return <CheckCircle size={16} className="text-green-500" />;
-    } else if (status === 'error') {
-      return <AlertCircle size={16} className="text-red-500" />;
+  const previewEntry =
+    enrichedMembers.find((e) => e.id === previewMemberId) ||
+    selectedEntries[0] ||
+    filteredMembers[0] ||
+    null;
+
+  const previewText = previewEntry ? getPersonalizedText(previewEntry.member) : message;
+
+  const placeholderChips = useMemo(() => {
+    const base = ['{memberName}', '{householdName}'];
+    if (bill) {
+      return [
+        ...base,
+        '{billDescription}',
+        '{totalAmount}',
+        '{paidAmount}',
+        '{remainingAmount}',
+        '{dueDate}',
+        '{paymentStatus}',
+        '{categoryBreakdown}',
+      ];
     }
-    return null;
-  };
+    if (debtContext) {
+      return [...base, '{debtAmount}', '{creditorName}', '{debtDetails}'];
+    }
+    return base;
+  }, [bill, debtContext]);
+
+  const templates = bill ? BILL_WHATSAPP_TEMPLATES : GENERAL_WHATSAPP_TEMPLATES;
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Send WhatsApp Message"
-      size="lg"
-    >
-      <div className="space-y-6">
-        {/* Member Selection */}
+    <Modal isOpen={isOpen} onClose={onClose} title={title} size="xl">
+      <div className="space-y-5 max-h-[78vh] overflow-y-auto pr-1">
+        {/* Delivery Mode Switcher (hidden while Cloud API is disabled) */}
+        {ENABLE_WHATSAPP_CLOUD_API && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-accent/60 border border-border">
+            <div className="text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground block text-sm">
+                Delivery Method
+              </span>
+              {deliveryMode === 'direct'
+                ? 'Opens WhatsApp Web / App with pre-filled personalized text (No API setup needed)'
+                : 'Sends automatically in background via Meta WhatsApp Cloud API'}
+            </div>
+            <div className="flex rounded-lg border border-border bg-background p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDeliveryMode('direct')}
+                disabled={sending}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                  deliveryMode === 'direct'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Direct WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeliveryMode('api')}
+                disabled={sending}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                  deliveryMode === 'api'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                title={cloudConfigured ? 'Meta Cloud API configured' : 'Requires VITE_WHATSAPP_* env vars'}
+              >
+                Cloud API {cloudConfigured ? '' : '(Setup)'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Bill Smart Filter Pills */}
+        {bill && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: 'unpaid_partial', label: 'Unpaid / Partial' },
+                { key: 'all_billed', label: 'All Billed' },
+                { key: 'paid', label: 'Paid Only' },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => handleFilterChange(tab.key)}
+                  disabled={sending}
+                  className={`px-3 py-1 text-xs font-medium rounded-full border transition-colors ${
+                    recipientFilter === tab.key
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background text-muted-foreground border-border hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Bill: <strong className="text-foreground">{bill.description || 'Bill'}</strong>
+            </span>
+          </div>
+        )}
+
+        {/* Recipient Selection */}
         <div>
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-medium">
-              Select Members ({selectedMemberIds.length} selected)
+              Recipients ({selectedEntries.length} selected)
             </label>
             {membersWithPhone.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleSelectAll}
-              >
-                {selectedMemberIds.length === membersWithPhone.length ? 'Deselect All' : 'Select All'}
+              <Button type="button" variant="outline" size="sm" onClick={handleSelectAll} disabled={sending}>
+                {membersWithPhone.every((e) => selectedMemberIds.includes(e.id))
+                  ? 'Deselect Visible'
+                  : 'Select All Visible'}
               </Button>
             )}
           </div>
 
           {membersWithPhone.length === 0 ? (
-            <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-              <p className="text-sm text-yellow-800 dark:text-yellow-200">
-                No members with phone numbers found. Please add phone numbers to members first.
-              </p>
+            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-sm text-amber-700 dark:text-amber-300">
+              No members with phone numbers match this filter.
+              {missingPhoneMembers.length > 0 && ' Add a phone number below to message them right away.'}
             </div>
           ) : (
-            <div className="max-h-48 overflow-y-auto border border-border rounded-lg p-2 space-y-2">
-              {membersWithPhone.map((member) => {
-                const isSelected = selectedMemberIds.includes(member.uid || member.id);
-                const status = sendStatus[member.uid || member.id];
-                
+            <div className="max-h-52 overflow-y-auto border border-border rounded-lg p-2 space-y-2">
+              {membersWithPhone.map(({ member, id, summary }) => {
+                const isSelected = selectedMemberIds.includes(id);
+                const status = sendStatus[id];
+                const errMsg = sendErrors[id];
+
                 return (
-                  <motion.div
-                    key={member.uid || member.id}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                  <div
+                    key={id}
+                    onClick={() => !sending && handleMemberToggle(id)}
+                    className={`p-2.5 rounded-lg border cursor-pointer transition-colors ${
                       isSelected
                         ? 'bg-primary/10 border-primary'
-                        : 'bg-accent border-border hover:bg-accent/80'
-                    } ${sending ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    onClick={() => !sending && handleMemberToggle(member.uid || member.id)}
+                        : 'bg-accent/40 border-border hover:bg-accent/70'
+                    } ${sending ? 'opacity-60 cursor-not-allowed' : ''}`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3 flex-1">
-                        <div className={`w-5 h-5 rounded border-2 flex items-center justify-center ${
-                          isSelected ? 'bg-primary border-primary' : 'border-border'
-                        }`}>
-                          {isSelected && (
-                            <CheckCircle size={14} className="text-primary-foreground" />
-                          )}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                          className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 ${
+                            isSelected ? 'bg-primary border-primary' : 'border-border'
+                          }`}
+                        >
+                          {isSelected && <CheckCircle size={11} className="text-primary-foreground" />}
                         </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <User size={16} className="text-muted-foreground" />
-                            <span className="font-medium">{getDisplayName(member)}</span>
-                            {getStatusIcon(member.uid || member.id)}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-sm truncate">{getDisplayName(member)}</span>
+                            {summary && (
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                                  summary.paymentStatus === 'paid'
+                                    ? 'bg-green-500/15 text-green-600'
+                                    : summary.paymentStatus === 'partial'
+                                    ? 'bg-amber-500/15 text-amber-600'
+                                    : 'bg-red-500/15 text-red-600'
+                                }`}
+                              >
+                                {summary.paymentStatus === 'paid'
+                                  ? 'Paid'
+                                  : `Due ৳${summary.remainingAmount.toFixed(0)}`}
+                              </span>
+                            )}
+                            {status === 'sent' && (
+                              <span className="text-xs text-green-600 flex items-center gap-1">
+                                <CheckCircle size={13} /> Sent
+                              </span>
+                            )}
+                            {status === 'opened' && (
+                              <span className="text-xs text-green-600 flex items-center gap-1">
+                                <CheckCircle size={13} /> Opened
+                              </span>
+                            )}
+                            {status === 'error' && (
+                              <span className="text-xs text-red-600 flex items-center gap-1">
+                                <AlertCircle size={13} /> Failed
+                              </span>
+                            )}
                           </div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <Phone size={14} className="text-muted-foreground" />
-                            <span className="text-sm text-muted-foreground">{member.mobileNumber}</span>
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                            <Phone size={12} />
+                            <span>{member.mobileNumber}</span>
+                            {errMsg && <span className="text-red-500 ml-2">- {errMsg}</span>}
                           </div>
                         </div>
                       </div>
-                      {status === 'success' && (
-                        <span className="text-xs text-green-600">Sent</span>
-                      )}
-                      {status === 'error' && (
-                        <span className="text-xs text-red-600">Failed</span>
-                      )}
+
+                      {/* Quick Direct Actions per row */}
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleCopyForMember(member)}
+                          disabled={sending}
+                          title="Copy personalized message"
+                          className="p-1.5 rounded-md border border-border bg-background hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Copy size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDirectForMember(member)}
+                          disabled={sending}
+                          title={status === 'error' ? 'Fallback: Open in WhatsApp' : 'Open WhatsApp for this member'}
+                          className={`px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+                            status === 'error'
+                              ? 'bg-amber-500 text-white hover:bg-amber-600'
+                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          }`}
+                        >
+                          <ExternalLink size={12} />
+                          {status === 'error' ? 'wa.me Fallback' : 'Open'}
+                        </button>
+                      </div>
                     </div>
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>
           )}
-        </div>
 
-        {/* Message Input */}
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Message <span className="text-red-500">*</span>
-          </label>
-          {bill && (
-            <div className="mb-2 p-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-              <p className="text-xs text-blue-800 dark:text-blue-200">
-                💡 <strong>Note:</strong> When sending to multiple members, each member will automatically receive personalized amounts, dates, and breakdowns based on their bill allocation.
+          {/* Inline Missing Phone Number Quick-Save */}
+          {missingPhoneMembers.length > 0 && (
+            <div className="mt-3 p-3 rounded-lg border border-amber-500/30 bg-amber-500/5 space-y-2">
+              <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                <User size={13} />
+                Members Missing Phone Number ({missingPhoneMembers.length}) — Add & Save Inline:
               </p>
+              <div className="space-y-1.5">
+                {missingPhoneMembers.map(({ member, id }) => (
+                  <div key={id} className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <span className="text-xs font-medium min-w-[130px] truncate">
+                      {getDisplayName(member)}
+                      {member.isRentOnly && (
+                        <span className="ml-1 text-[10px] text-primary">(Rent Only)</span>
+                      )}
+                    </span>
+                    <div className="flex flex-1 gap-1.5">
+                      <input
+                        type="tel"
+                        placeholder="017XXXXXXXX or +880..."
+                        value={inlinePhones[id] || ''}
+                        onChange={(e) =>
+                          setInlinePhones((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        className="flex-1 px-2.5 py-1 text-xs rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={savingPhoneId === id}
+                        onClick={() => handleSaveInlinePhone({ member, id })}
+                        icon={<Save size={12} />}
+                        className="px-2.5 py-1 text-xs"
+                      >
+                        {savingPhoneId === id ? 'Saving...' : 'Save'}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
-          <textarea
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Enter your message here..."
-            rows="6"
-            className="w-full px-4 py-2 rounded-lg border border-input bg-background resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-            disabled={sending}
-          />
-          <p className="text-xs text-muted-foreground mt-2">
-            {message.length} characters
-          </p>
         </div>
 
-        {/* Message Templates (Optional) */}
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Quick Templates (Optional)
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {bill ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    // Get bill info for first selected member (as template)
-                    const firstMember = membersWithPhone.find(m => selectedMemberIds.includes(m.uid || m.id));
-                    const billInfo = firstMember ? getBillInfoForMember(firstMember) : null;
-                    
-                    if (billInfo) {
-                      let message = `🏠 *Bill Reminder*\n\n` +
-                        `This is a reminder regarding your bill:\n\n` +
-                        `*Description:* ${billInfo.billDescription}\n` +
-                        `*Total Amount:* ৳${billInfo.totalAmount.toFixed(2)}${billInfo.categoryBreakdown}` +
-                        `*Due Date:* ${billInfo.dueDate}\n\n` +
-                        `*Payment Status:* ${billInfo.paymentStatus === 'paid' ? 'Paid' : billInfo.paymentStatus === 'partial' ? 'Partial Payment' : 'Unpaid'}\n`;
-                      
-                      if (billInfo.paymentStatus !== 'paid') {
-                        message += `*Remaining Amount:* ৳${billInfo.remainingAmount.toFixed(2)}\n\n`;
-                      }
-                      
-                      message += `Please ensure payment is made by the due date.\n\nThank you!`;
-                      setMessage(message);
-                    } else {
-                      const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      }) : 'N/A';
-                      setMessage(`🏠 *Bill Reminder*\n\n` +
-                        `This is a reminder regarding your bill:\n\n` +
-                        `*Description:* ${bill.description || 'Bill'}\n` +
-                        `*Due Date:* ${dueDate}\n\n` +
-                        `Please ensure payment is made by the due date.\n\nThank you!`);
-                    }
-                  }}
-                  disabled={sending}
-                >
-                  Bill Reminder
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const firstMember = membersWithPhone.find(m => selectedMemberIds.includes(m.uid || m.id));
-                    const billInfo = firstMember ? getBillInfoForMember(firstMember) : null;
-                    
-                    if (billInfo && billInfo.paymentStatus !== 'paid') {
-                      let message = `📋 *Payment Status Update*\n\n` +
-                        `Bill: *${billInfo.billDescription}*\n\n` +
-                        `*Total Amount:* ৳${billInfo.totalAmount.toFixed(2)}${billInfo.categoryBreakdown}` +
-                        `*Amount Paid:* ৳${billInfo.paidAmount.toFixed(2)}\n` +
-                        `*Remaining Amount:* ৳${billInfo.remainingAmount.toFixed(2)}\n` +
-                        `*Due Date:* ${billInfo.dueDate}\n\n` +
-                        `Please arrange payment for the remaining amount.\n\nThank you!`;
-                      setMessage(message);
-                    } else if (billInfo && billInfo.paymentStatus === 'paid') {
-                      let message = `📋 *Payment Status Update*\n\n` +
-                        `Bill: *${billInfo.billDescription}*\n\n` +
-                        `*Total Amount:* ৳${billInfo.totalAmount.toFixed(2)}${billInfo.categoryBreakdown}` +
-                        `*Amount Paid:* ৳${billInfo.paidAmount.toFixed(2)}\n` +
-                        `*Payment Status:* Paid\n` +
-                        `*Due Date:* ${billInfo.dueDate}\n\n` +
-                        `Thank you for your payment!`;
-                      setMessage(message);
-                    } else {
-                      const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      }) : 'N/A';
-                      setMessage(`📋 *Payment Status Update*\n\n` +
-                        `Bill: *${bill.description || 'Bill'}*\n\n` +
-                        `*Due Date:* ${dueDate}\n\n` +
-                        `Please check your payment status in the app.\n\nThank you!`);
-                    }
-                  }}
-                  disabled={sending}
-                >
-                  Payment Status
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const firstMember = membersWithPhone.find(m => selectedMemberIds.includes(m.uid || m.id));
-                    const billInfo = firstMember ? getBillInfoForMember(firstMember) : null;
-                    
-                    if (billInfo) {
-                      let message = `📊 *Bill Details*\n\n` +
-                        `*Description:* ${billInfo.billDescription}\n` +
-                        `*Total Amount:* ৳${billInfo.totalAmount.toFixed(2)}${billInfo.categoryBreakdown}` +
-                        `*Due Date:* ${billInfo.dueDate}\n` +
-                        `*Payment Status:* ${billInfo.paymentStatus === 'paid' ? 'Paid' : billInfo.paymentStatus === 'partial' ? 'Partial Payment' : 'Unpaid'}\n`;
-                      
-                      if (billInfo.paymentStatus === 'partial') {
-                        message += `*Amount Paid:* ৳${billInfo.paidAmount.toFixed(2)}\n` +
-                          `*Remaining Amount:* ৳${billInfo.remainingAmount.toFixed(2)}\n`;
-                      } else if (billInfo.paymentStatus === 'unpaid') {
-                        message += `*Remaining Amount:* ৳${billInfo.remainingAmount.toFixed(2)}\n`;
-                      }
-                      
-                      message += `\nPlease review the details and ensure timely payment.\n\nThank you!`;
-                      setMessage(message);
-                    } else {
-                      const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      }) : 'N/A';
-                      setMessage(`📊 *Bill Details*\n\n` +
-                        `*Description:* ${bill.description || 'Bill'}\n` +
-                        `*Due Date:* ${dueDate}\n\n` +
-                        `Please review the bill details in the app.\n\nThank you!`);
-                    }
-                  }}
-                  disabled={sending}
-                >
-                  Bill Details
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const dueDate = bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric'
-                    }) : 'N/A';
-                    setMessage(`⏰ *Payment Due Reminder*\n\n` +
-                      `Bill: *${bill.description || 'Bill'}*\n` +
-                      `*Due Date:* ${dueDate}\n\n` +
-                      `This is a reminder that payment is due soon. Please ensure timely payment to avoid any inconvenience.\n\nThank you for your cooperation!`);
-                  }}
-                  disabled={sending}
-                >
-                  Due Date Reminder
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMessage('📋 *Payment Reminder*\n\n' +
-                    'This is a reminder regarding your pending payments.\n\n' +
-                    'Please review your account in the app and ensure all outstanding amounts are settled.\n\n' +
-                    'Thank you for your prompt attention to this matter.')}
-                  disabled={sending}
-                >
-                  Payment Reminder
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMessage('📊 *Account Status Update*\n\n' +
-                    'Please check your account status in the app for the latest bill information and payment details.\n\n' +
-                    'If you have any questions or concerns, please contact the manager.\n\n' +
-                    'Thank you!')}
-                  disabled={sending}
-                >
-                  Account Status
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMessage('💰 *Payment Update Request*\n\n' +
-                    'Please update your payment status in the app if you have made any recent payments.\n\n' +
-                    'This will help us maintain accurate records and ensure proper account reconciliation.\n\n' +
-                    'Thank you for your cooperation!')}
-                  disabled={sending}
-                >
-                  Payment Update
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMessage('📱 *App Notification*\n\n' +
-                    'Please check the app for any new bills, payment updates, or important notifications.\n\n' +
-                    'All billing information and payment details are available in your account.\n\n' +
-                    'Thank you!')}
-                  disabled={sending}
-                >
-                  App Notification
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMessage('🔔 *General Reminder*\n\n' +
-                    'This is a general reminder to review your bills and payment status in the app.\n\n' +
-                    'Please ensure all payments are up to date. If you have any outstanding amounts, please arrange payment at your earliest convenience.\n\n' +
-                    'Thank you for your attention to this matter!')}
-                  disabled={sending}
-                >
-                  General Reminder
-                </Button>
-              </>
+        {/* Templates & Placeholder Chips */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-sm font-medium flex items-center gap-1.5">
+              <Sparkles size={14} className="text-primary" />
+              Message Templates
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {templates.map((tpl) => (
+              <Button
+                key={tpl.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMessage(tpl.build())}
+                disabled={sending}
+                className="text-xs"
+              >
+                {tpl.label}
+              </Button>
+            ))}
+            {debtContext && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMessage(buildDebtReminderTemplate())}
+                disabled={sending}
+                className="text-xs"
+              >
+                Debt Reminder
+              </Button>
             )}
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-3 pt-4">
-          <Button
-            type="button"
-            onClick={(e) => {
-              console.log('🔴 Send button clicked!', {
-                sending,
-                selectedMemberIdsLength: selectedMemberIds.length,
-                messageLength: message.trim().length,
-                disabled: sending || selectedMemberIds.length === 0 || !message.trim()
-              });
-              handleSend(e);
-            }}
-            disabled={sending || selectedMemberIds.length === 0 || !message.trim()}
-            className="flex-1"
-            icon={<Send size={18} />}
-          >
-            {sending ? `Sending... (${Object.keys(sendStatus).length}/${selectedMemberIds.length})` : `Send to ${selectedMemberIds.length} Member(s)`}
-          </Button>
+        {/* Message Editor */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-sm font-medium">
+              Message Template <span className="text-red-500">*</span>
+            </label>
+            <span className="text-xs text-muted-foreground">{message.length} chars</span>
+          </div>
+          <textarea
+            ref={textareaRef}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Write your message using {placeholders}..."
+            rows={5}
+            className="w-full px-3 py-2 text-sm rounded-lg border border-input bg-background resize-y focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+            disabled={sending}
+          />
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {placeholderChips.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => insertPlaceholder(chip)}
+                disabled={sending}
+                className="px-2 py-0.5 text-[11px] rounded bg-accent hover:bg-primary/15 text-foreground border border-border transition-colors"
+                title={`Insert ${chip}`}
+              >
+                +{chip}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Live Per-Member Preview */}
+        {previewEntry && (
+          <div className="rounded-xl border border-border bg-accent/30 p-3 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-semibold flex items-center gap-1.5 text-primary">
+                <Eye size={14} />
+                Live Personalized Preview
+              </span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={previewEntry.id}
+                  onChange={(e) => setPreviewMemberId(e.target.value)}
+                  className="text-xs px-2 py-1 rounded border border-input bg-background"
+                >
+                  {(selectedEntries.length > 0 ? selectedEntries : filteredMembers).map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {getDisplayName(e.member)}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleCopyForMember(previewEntry.member)}
+                  icon={<Copy size={12} />}
+                  className="px-2 py-1 text-xs"
+                >
+                  Copy
+                </Button>
+              </div>
+            </div>
+            <pre className="text-xs whitespace-pre-wrap font-sans bg-background p-3 rounded-lg border border-border max-h-40 overflow-y-auto text-foreground">
+              {previewText || 'Preview will appear here...'}
+            </pre>
+          </div>
+        )}
+
+        {/* Footer Actions */}
+        <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-border">
+          {deliveryMode === 'direct' ? (
+            <Button
+              type="button"
+              onClick={handleOpenNextDirect}
+              disabled={selectedEntries.length === 0 || !message.trim()}
+              className="flex-1"
+              icon={<ExternalLink size={18} />}
+            >
+              {selectedEntries.length <= 1
+                ? 'Open in WhatsApp'
+                : pendingDirectQueue.length > 0
+                ? `Open Next in WhatsApp (${selectedEntries.length - pendingDirectQueue.length + 1}/${selectedEntries.length})`
+                : `Re-open in WhatsApp (All ${selectedEntries.length} Opened)`}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={handleCloudApiSend}
+              disabled={sending || selectedEntries.length === 0 || !message.trim()}
+              className="flex-1"
+              icon={<Send size={18} />}
+            >
+              {sending
+                ? `Sending... (${Object.keys(sendStatus).length}/${selectedEntries.length})`
+                : `Send via API to ${selectedEntries.length} Member(s)`}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -707,75 +815,12 @@ const SendWhatsAppModal = ({ isOpen, onClose, members = [], selectedMembers = []
             disabled={sending}
             icon={<X size={18} />}
           >
-            Cancel
+            Close
           </Button>
         </div>
-        
-        {/* Debug Info (Development Only) */}
-        {import.meta.env.DEV && (
-          <div className="mt-4 p-3 bg-gray-100 dark:bg-gray-800 rounded-lg text-xs space-y-1">
-            <p className="font-semibold mb-2">Debug Info:</p>
-            <p>Phone Number ID: {import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID ? `✓ ${import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID}` : '✗ Missing'}</p>
-            <p>Access Token: {import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN ? `✓ Configured (${import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN.length} chars)` : '✗ Missing'}</p>
-            <p>API Version: {import.meta.env.VITE_WHATSAPP_API_VERSION || 'v21.0 (default)'}</p>
-            <p>Members with phone: {membersWithPhone.length}</p>
-            <p>Selected members: {selectedMemberIds.length}</p>
-            <p className="mt-2 text-muted-foreground italic">
-              ⚠️ Check browser console (F12) for detailed API logs and errors
-            </p>
-            <div className="flex gap-2 mt-2 flex-wrap">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  console.log('🧪 Test Console button clicked - Console is working!');
-                  console.log('Current state:', {
-                    message,
-                    selectedMemberIds,
-                    sending,
-                    membersWithPhoneCount: membersWithPhone.length
-                  });
-                  alert('Console test: Check the browser console (F12) - you should see log messages!');
-                }}
-              >
-                Test Console
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  console.log('🧪 Testing credentials...');
-                  console.log('Environment variables:', {
-                    phoneNumberId: import.meta.env.VITE_WHATSAPP_PHONE_NUMBER_ID,
-                    hasAccessToken: !!import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN,
-                    accessTokenLength: import.meta.env.VITE_WHATSAPP_ACCESS_TOKEN?.length || 0,
-                    apiVersion: import.meta.env.VITE_WHATSAPP_API_VERSION
-                  });
-                  try {
-                    const result = await testWhatsAppCredentials();
-                    console.log('Credentials test result:', result);
-                    if (result.success) {
-                      toast.success('Credentials are valid! ✅', { duration: 3000 });
-                    } else {
-                      toast.error(`Credentials test failed: ${result.message}`, { duration: 5000 });
-                    }
-                  } catch (error) {
-                    console.error('Error testing credentials:', error);
-                    toast.error('Error testing credentials. Check console.', { duration: 5000 });
-                  }
-                }}
-              >
-                Test Credentials
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
     </Modal>
   );
 };
 
 export default SendWhatsAppModal;
-

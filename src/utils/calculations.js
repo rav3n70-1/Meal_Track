@@ -1,6 +1,13 @@
 // Utility functions for expense calculations and balance summaries
 import { getDisplayName } from './displayName';
 
+// Round monetary amount cleanly to 2 decimal places
+export const round2 = (n) => {
+  const num = parseFloat(n);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round((num + Number.EPSILON) * 100) / 100;
+};
+
 // Helper: get total amount of an expense regardless of schema
 export const getExpenseTotalAmount = (expense) => {
   // Prefer explicit totalAmount
@@ -21,31 +28,68 @@ export const getExpenseTotalAmount = (expense) => {
 };
 
 /**
- * Round shared amount to nearest 10 (same as debt rounding)
+ * Calculate exact equal share per person (2-decimal precision, no forced rounding)
  * @param {number} amount - Total amount
  * @param {number} numberOfPeople - Number of people sharing
- * @returns {Object} Object with rounded amount and calculation details
+ * @returns {Object} Object with exact/rounded share and calculation details
  */
 export const roundUpSharedAmount = (amount, numberOfPeople) => {
+  const amt = parseFloat(amount) || 0;
   if (!numberOfPeople || numberOfPeople === 0) {
     return {
       exact: 0,
       rounded: 0,
-      calculation: `৳${amount.toFixed(2)} ÷ ${numberOfPeople} = ৳0.00 per person`
+      difference: 0,
+      calculation: `৳${amt.toFixed(2)} ÷ 0 = ৳0.00 per person`
     };
   }
 
-  const exact = amount / numberOfPeople;
-  const rounded = Math.round(exact / 10) * 10; // Round to nearest 10 (same as debt rounding)
-  const difference = rounded - exact;
+  const exact = amt / numberOfPeople;
+  const rounded = round2(exact);
 
   return {
     exact,
     rounded,
-    difference,
-    calculation: `৳${amount.toFixed(2)} ÷ ${numberOfPeople} = ৳${exact.toFixed(2)} (exact)
-Rounded to nearest 10: ৳${rounded.toFixed(2)}`
+    difference: 0,
+    calculation: `৳${amt.toFixed(2)} ÷ ${numberOfPeople} = ৳${rounded.toFixed(2)} per person`
   };
+};
+
+/**
+ * Get canonical original, paid, and remaining amounts for either auto or manual debts.
+ * @param {Object} debt - Debt record
+ * @returns {{ original: number, paid: number, remaining: number, percentPaid: number }}
+ */
+export const getDebtAmounts = (debt) => {
+  if (!debt) {
+    return { original: 0, paid: 0, remaining: 0, percentPaid: 0 };
+  }
+
+  const payments = Array.isArray(debt.payments) ? debt.payments : [];
+
+  if (debt.type === 'auto') {
+    const remaining =
+      typeof debt.remainingAmount !== 'undefined'
+        ? Math.max(0, round2(debt.remainingAmount))
+        : Math.max(0, round2(debt.amount ?? debt.originalAmount ?? 0));
+    const original = Math.max(remaining, round2(debt.originalAmount ?? debt.amount ?? remaining));
+    const paid = round2(Math.max(0, original - remaining));
+    const percentPaid = original > 0 ? Math.min(100, (paid / original) * 100) : 100;
+    return { original, paid, remaining, percentPaid };
+  }
+
+  const original = Math.max(0, round2(debt.originalAmount ?? debt.amount ?? 0));
+  const paidFromArray = round2(
+    payments.reduce((sum, p) => sum + (parseFloat(p?.amount) || 0), 0)
+  );
+  const remaining =
+    payments.length > 0
+      ? Math.max(0, round2(original - paidFromArray))
+      : Math.max(0, round2(debt.remainingAmount ?? original));
+  const paid = round2(Math.max(0, original - remaining));
+  const percentPaid = original > 0 ? Math.min(100, (paid / original) * 100) : 100;
+
+  return { original, paid, remaining, percentPaid };
 };
 
 /**
@@ -169,36 +213,35 @@ export const calculatePairwiseDebts = (expenses, members) => {
 export const calculateBalances = (expenses, members, providedDebts = []) => {
   let allDebts = [];
 
-  // Check if providedDebts contains auto debts (indicating it's the full list from Firestore)
+  // Check if providedDebts contains auto debts (indicating it's the synced list from Firestore)
   const hasAutoDebts = providedDebts.some(d => d.type === 'auto');
 
   if (hasAutoDebts) {
-    // Use providedDebts as the single source of truth
     allDebts = providedDebts
       .filter(d => d.status === 'approved')
       .map(d => ({
-        from: d.debtor, // Firestore uses debtor/creditor
-        to: d.creditor,
-        amount: parseFloat(d.originalAmount || d.amount || 0),
-        payments: d.payments || [],
-        type: d.type || 'manual', // Preserve type
-        expenseIds: d.expenseIds || []
-      }));
-  } else {
-    // Legacy/Fallback: Calculate auto debts from expenses + manual debts
-    // 1. Get Auto Debts from expenses
-    const autoDebts = calculatePairwiseDebts(expenses, members);
-
-    // 2. Combine with Manual Debts (only approved ones)
-    allDebts = [
-      ...autoDebts.map(d => ({ ...d, type: 'auto' })),
-      ...providedDebts.filter(d => d.status === 'approved').map(d => ({
         from: d.debtor,
         to: d.creditor,
-        amount: parseFloat(d.originalAmount || d.amount || 0),
-        payments: d.payments || [],
-        type: 'manual'
-      }))
+        remaining: getDebtAmounts(d).remaining,
+        type: d.type || 'manual',
+      }));
+  } else {
+    const autoDebts = calculatePairwiseDebts(expenses, members);
+    allDebts = [
+      ...autoDebts.map(d => ({
+        from: d.from,
+        to: d.to,
+        remaining: round2(d.amount),
+        type: 'auto',
+      })),
+      ...providedDebts
+        .filter(d => d.status === 'approved')
+        .map(d => ({
+          from: d.debtor,
+          to: d.creditor,
+          remaining: getDebtAmounts(d).remaining,
+          type: 'manual',
+        }))
     ];
   }
 
@@ -240,33 +283,27 @@ export const calculateBalances = (expenses, members, providedDebts = []) => {
     });
   });
 
-  // Calculate Net Debts considering Payments
-  // We need to track the *remaining* amount for each debt
+  // Calculate Net Debts from canonical remaining amounts
   allDebts.forEach(debt => {
-    let remaining = debt.amount;
-
-    // Subtract payments if any (Manual debts usually have payments array)
-    // Auto debts in this calculation are "fresh" from expenses, so they don't have payments attached yet
-    // UNLESS we passed in existing auto debts, but here we recalculated them from scratch.
-    // The `manualDebts` passed in might have payments.
-    if (debt.payments && Array.isArray(debt.payments)) {
-      const paid = debt.payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-      remaining = Math.max(0, remaining - paid);
-    }
+    const remaining = round2(debt.remaining);
 
     if (remaining > 0.01) {
       if (memberBalances[debt.from]) {
-        memberBalances[debt.from].totalDebtOwed += remaining;
+        memberBalances[debt.from].totalDebtOwed = round2(
+          memberBalances[debt.from].totalDebtOwed + remaining
+        );
       }
       if (memberBalances[debt.to]) {
-        memberBalances[debt.to].totalDebtCredit += remaining;
+        memberBalances[debt.to].totalDebtCredit = round2(
+          memberBalances[debt.to].totalDebtCredit + remaining
+        );
       }
     }
   });
 
   // Final Balance
   Object.values(memberBalances).forEach(mb => {
-    mb.balance = mb.totalDebtCredit - mb.totalDebtOwed;
+    mb.balance = round2(mb.totalDebtCredit - mb.totalDebtOwed);
   });
 
   return {
@@ -318,14 +355,14 @@ export const getContributionsByMember = (expenses, members, debts = []) => {
   // Consider debts with payments array; include payments regardless of debt status except rejected
   const relevantDebts = Array.isArray(debts) ? debts.filter(d => d.status !== 'rejected') : [];
   relevantDebts.forEach(debt => {
-    const creditor = debt.creditor;
     const payments = Array.isArray(debt.payments) ? debt.payments : [];
     payments.forEach(payment => {
       const paidBy = payment?.paidBy;
+      const paidTo = payment?.paidTo || debt.creditor;
       const amount = parseFloat(payment?.amount) || 0;
-      if (!paidBy || !amount) return;
+      if (!paidBy || !paidTo || !amount) return;
       contributions[paidBy] = (contributions[paidBy] || 0) + amount;
-      contributions[creditor] = (contributions[creditor] || 0) - amount;
+      contributions[paidTo] = (contributions[paidTo] || 0) - amount;
     });
   });
 

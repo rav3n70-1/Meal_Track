@@ -1,143 +1,141 @@
-// Utility functions for automatically generating debts from expenses
-import { collection, doc, writeBatch, getDocs, query, where } from 'firebase/firestore';
+// Firestore sync & atomic pairwise settlement operations for debts
+import { collection, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/config';
-import { calculatePairwiseDebts } from './calculations';
+import { getDebtAmounts, round2 } from './calculations';
+import {
+  getCanonicalPair,
+  getCanonicalAutoDebtId,
+  computeAutoDebtSyncPlan,
+  computePairwiseSummary,
+} from './debtMath';
 
-/**
- * Calculate automatic debts from approved expenses
- * Consolidates amounts owed between same people
- * @param {Array} expenses - Array of expenses
- * @param {Array} members - Array of household members
- * @returns {Array} Calculated debt objects
- */
-const calculateAutomaticDebts = (expenses, members) => {
-  // 1. Calculate pairwise debts directly from expenses
-  // This returns debts with { from, to, amount, expenseIds }
-  const debts = calculatePairwiseDebts(expenses, members);
-
-  console.log('[Debug] calculateAutomaticDebts result:', debts.length, 'debts');
-
-  // 2. Format as debt objects
-  return debts.map(d => ({
-    from: d.from,
-    to: d.to,
-    amount: d.amount,
-    expenseIds: d.expenseIds, // Store contributing expenses
-    type: 'auto',
-    status: 'approved', // Auto debts are always approved
-    date: new Date().toISOString()
-  }));
+export {
+  getCanonicalPair,
+  getCanonicalAutoDebtId,
+  computeAutoDebtSyncPlan,
+  computePairwiseSummary,
 };
 
 /**
- * Generate and sync automatic debts
- * Main function to call when expenses change
- * @param {string} householdId - Household ID
- * @param {Array} expenses - Array of expenses
- * @param {Array} members - Array of household members
- * @param {Array} existingDebts - Current debt records
+ * Sync deterministic canonical auto debts to Firestore.
  */
 export const updateAutomaticDebts = async (householdId, expenses, members, existingDebts) => {
   try {
-    // Calculate what automatic debts should exist based on current expenses
-    const targetDebts = calculateAutomaticDebts(expenses, members);
-
-    // Filter existing debts to only include auto debts
-    const existingAutoDebts = existingDebts.filter(d => d.type === 'auto');
+    const { upserts, deletes } = computeAutoDebtSyncPlan(expenses, existingDebts);
+    if (upserts.length === 0 && deletes.length === 0) return;
 
     const batch = writeBatch(db);
     const debtsRef = collection(db, 'households', householdId, 'debts');
 
-    // Track which existing debts have been handled
-    const handledDebtIds = new Set();
-
-    // 1. Update or Create debts based on target
-    targetDebts.forEach(target => {
-      // Find matching existing debt (same debtor and creditor)
-      const existing = existingAutoDebts.find(d =>
-        d.debtor === target.from &&
-        d.creditor === target.to
-      );
-
-      if (existing) {
-        handledDebtIds.add(existing.id);
-
-        // Calculate new remaining amount
-        // Start with new total amount
-        let newRemaining = target.amount;
-
-        // Subtract all valid payments made on this debt
-        if (existing.payments && Array.isArray(existing.payments)) {
-          const totalPaid = existing.payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-          newRemaining = Math.max(0, target.amount - totalPaid);
-        }
-
-        // If amount changed or remaining amount needs update
-        if (Math.abs(existing.amount - target.amount) > 0.01 ||
-          Math.abs(existing.remainingAmount - newRemaining) > 0.01) {
-
-          const debtDoc = doc(debtsRef, existing.id);
-          batch.update(debtDoc, {
-            amount: target.amount,
-            remainingAmount: newRemaining,
-            expenseIds: target.expenseIds || [], // Update contributing expenses
-            updatedAt: new Date().toISOString(),
-            // If it was fully paid but now has more debt, set back to approved
-            status: newRemaining > 0.01 ? 'approved' : 'paid'
-          });
-        }
+    upserts.forEach(({ id, isNew, data }) => {
+      const ref = doc(debtsRef, id);
+      if (isNew) {
+        batch.set(ref, data);
       } else {
-        // Create new debt
-        const newDebtRef = doc(debtsRef);
-        batch.set(newDebtRef, {
-          debtor: target.from,
-          creditor: target.to,
-          amount: target.amount,
-          originalAmount: target.amount,
-          remainingAmount: target.amount,
-          expenseIds: target.expenseIds || [], // Save contributing expenses
-          type: 'auto',
-          status: 'approved',
-          date: target.date,
-          createdAt: new Date().toISOString(),
-          createdBy: 'system',
-          payments: []
-        });
+        batch.set(ref, data, { merge: true });
       }
     });
 
-    // 2. Handle Orphans (existing auto debts that are no longer needed)
-    existingAutoDebts.forEach(existing => {
-      if (!handledDebtIds.has(existing.id)) {
-        const debtDoc = doc(debtsRef, existing.id);
-
-        // If it has payments, we can't just delete it
-        // Instead, set amount equal to what was paid (so remaining is 0)
-        if (existing.payments && existing.payments.length > 0) {
-          const totalPaid = existing.payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-
-          // Only update if not already settled
-          if (Math.abs(existing.amount - totalPaid) > 0.01 || existing.remainingAmount > 0.01) {
-            batch.update(debtDoc, {
-              amount: totalPaid,
-              remainingAmount: 0,
-              status: 'paid',
-              updatedAt: new Date().toISOString(),
-              note: 'Auto-adjusted: Expenses changed, debt reduced to paid amount'
-            });
-          }
-        } else {
-          // No payments, safe to delete
-          batch.delete(debtDoc);
-        }
-      }
+    deletes.forEach((docId) => {
+      batch.delete(doc(debtsRef, docId));
     });
 
     await batch.commit();
-
   } catch (error) {
     console.error('Error syncing automatic debts:', error);
     throw error;
   }
 };
 
+const applyReductionToDirection = (batch, debtsRef, dirDebts, amountToReduce, actorUid, noteLabel) => {
+  let left = round2(amountToReduce);
+  const nowIso = new Date().toISOString();
+  const dateStr = nowIso.split('T')[0];
+
+  const sorted = [...dirDebts].sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+
+  sorted.forEach((debt) => {
+    if (left <= 0.01) return;
+    const { remaining } = getDebtAmounts(debt);
+    if (remaining <= 0.01) return;
+
+    const take = round2(Math.min(remaining, left));
+    left = round2(left - take);
+    const newRemaining = round2(Math.max(0, remaining - take));
+
+    const existingPayments = Array.isArray(debt.payments) ? debt.payments : [];
+    const paymentEntry = {
+      id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      amount: take,
+      date: dateStr,
+      notes: noteLabel,
+      paidBy: debt.debtor,
+      paidTo: debt.creditor,
+      recordedBy: actorUid,
+      paidAt: nowIso,
+      isOffset: noteLabel.toLowerCase().includes('offset'),
+    };
+
+    const updatePayload = {
+      remainingAmount: newRemaining <= 0.01 ? 0 : newRemaining,
+      payments: [...existingPayments, paymentEntry],
+      updatedAt: nowIso,
+    };
+
+    if (newRemaining <= 0.01) {
+      updatePayload.status = 'paid';
+      updatePayload.paidAt = nowIso;
+    }
+
+    batch.update(doc(debtsRef, debt.id), updatePayload);
+  });
+};
+
+/**
+ * Atomically cancel out overlapping opposite-direction debts between two members.
+ */
+export const offsetMutualDebts = async (householdId, debts, uid1, uid2, actorUid) => {
+  const summary = computePairwiseSummary(debts, uid1, uid2);
+  if (summary.overlap <= 0.01) {
+    throw new Error('No mutual overlapping debts to offset.');
+  }
+
+  const batch = writeBatch(db);
+  const debtsRef = collection(db, 'households', householdId, 'debts');
+
+  applyReductionToDirection(batch, debtsRef, summary.debts1to2, summary.overlap, actorUid, 'Mutual debt offset');
+  applyReductionToDirection(batch, debtsRef, summary.debts2to1, summary.overlap, actorUid, 'Mutual debt offset');
+
+  await batch.commit();
+  return summary.overlap;
+};
+
+/**
+ * Atomically offset any mutual overlap AND settle all remaining active debts between two members.
+ */
+export const settleNetPairwiseDebts = async (
+  householdId,
+  debts,
+  uid1,
+  uid2,
+  actorUid,
+  notes = 'Pairwise net settlement'
+) => {
+  const summary = computePairwiseSummary(debts, uid1, uid2);
+  if (summary.owe1to2 <= 0.01 && summary.owe2to1 <= 0.01) {
+    throw new Error('All debts between these members are already settled.');
+  }
+
+  const batch = writeBatch(db);
+  const debtsRef = collection(db, 'households', householdId, 'debts');
+
+  if (summary.owe1to2 > 0.01) {
+    applyReductionToDirection(batch, debtsRef, summary.debts1to2, summary.owe1to2, actorUid, notes);
+  }
+  if (summary.owe2to1 > 0.01) {
+    applyReductionToDirection(batch, debtsRef, summary.debts2to1, summary.owe2to1, actorUid, notes);
+  }
+
+  await batch.commit();
+  return summary;
+};

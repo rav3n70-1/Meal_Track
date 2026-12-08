@@ -42,6 +42,11 @@ const CATEGORY_PALETTE = [
   [139, 92, 246],  // Violet
 ];
 
+const formatMatrixAmt = (val) => {
+  const n = Math.round(toNumber(val) * 100) / 100;
+  return Number.isInteger(n) ? formatNumber(n, 0) : formatNumber(n, 2);
+};
+
 const getBillCategoriesForMember = (bill, memberAmounts, memberPayments) => {
   const ordered = [];
   const seen = new Set();
@@ -581,7 +586,7 @@ export const generateBillSummaryPdf = (
   drawSectionHeader(ctx, 'Member Breakdown Matrix', {
     legend: [
       { label: 'Paid', variant: 'success' },
-      { label: 'Partial', variant: 'warning' },
+      { label: 'Partial (Paid/Total + Due)', variant: 'warning' },
       { label: 'Unpaid', variant: 'danger' },
       { label: 'Currency: BDT', variant: 'neutral' },
     ],
@@ -632,11 +637,14 @@ export const generateBillSummaryPdf = (
         };
       }
       if (paid > EPS) {
+        const pctPaid = Math.min(100, Math.max(0, (paid / amt) * 100));
+        const remCat = Math.max(0, amt - paid);
         return {
           type: 'matrixCell',
           status: 'partial',
-          primaryText: formatNumber(amt),
-          secondaryText: `Pd: ${formatNumber(paid)}`,
+          primaryText: `${formatMatrixAmt(paid)} / ${formatMatrixAmt(amt)}`,
+          secondaryText: `Due: ${formatMatrixAmt(remCat)}`,
+          progress: pctPaid,
         };
       }
       return {

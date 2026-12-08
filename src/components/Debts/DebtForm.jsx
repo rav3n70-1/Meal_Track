@@ -1,94 +1,91 @@
-// Form component for adding new debt records
+// Form component for adding/editing manual debt records
 import React, { useState, useEffect } from 'react';
 import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
+import { useActivity } from '../../context/ActivityContext';
 import Input from '../ui/Input';
 import Select from '../ui/Select';
 import Button from '../ui/Button';
 import DatePicker from '../ui/DatePicker';
-import { DollarSign, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { getDisplayName } from '../../utils/displayName';
-import { roundDebtToNearestTen } from '../../utils/calculations';
+import { roundDebtToNearestTen, round2, getDebtAmounts } from '../../utils/calculations';
 import toast from 'react-hot-toast';
 
 const DebtForm = ({ debt, onSuccess, onCancel }) => {
   const { currentUser } = useAuth();
-  const { household, members } = useHousehold();
+  const { household, members, getUserRole } = useHousehold();
+  const { logActivity } = useActivity();
   const [loading, setLoading] = useState(false);
   const isEditMode = !!debt;
+  const isManager = getUserRole() === 'manager';
 
   const [formData, setFormData] = useState({
-    debtor: currentUser?.uid || '', // Person who owes money
-    creditor: '', // Person to whom money is owed
+    debtor: currentUser?.uid || '',
+    creditor: '',
     amount: '',
     reason: '',
     date: new Date().toISOString().split('T')[0],
-    notes: ''
+    notes: '',
   });
-  
-  const [debtRounding, setDebtRounding] = useState(null); // Store rounding calculation
 
-  // Pre-populate form if editing
+  const [roundToTen, setRoundToTen] = useState(false);
+
   useEffect(() => {
     if (debt) {
-      const amount = debt.originalAmount?.toString() || '';
+      const amount = (debt.originalAmount ?? debt.amount ?? '').toString();
       setFormData({
         debtor: debt.debtor || currentUser?.uid || '',
         creditor: debt.creditor || '',
-        amount: amount,
+        amount,
         reason: debt.reason || '',
         date: debt.date || new Date().toISOString().split('T')[0],
-        notes: debt.notes || ''
+        notes: debt.notes || '',
       });
-      
-      // Initialize rounding calculation if amount exists
-      if (amount) {
-        const amountNum = parseFloat(amount);
-        if (!isNaN(amountNum) && amountNum > 0) {
-          const rounding = roundDebtToNearestTen(amountNum);
-          setDebtRounding(rounding);
-        }
-      }
+      setRoundToTen(Boolean(debt.roundedToTen));
     } else {
-      setDebtRounding(null);
+      setRoundToTen(false);
     }
   }, [debt, currentUser]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    
-    // Calculate rounding when amount changes
-    if (name === 'amount' && value) {
-      const amount = parseFloat(value);
-      if (!isNaN(amount) && amount > 0) {
-        const rounding = roundDebtToNearestTen(amount);
-        setDebtRounding(rounding);
-      } else {
-        setDebtRounding(null);
-      }
-    }
+  };
+
+  const parsedInput = parseFloat(formData.amount);
+  const hasValidInput = !Number.isNaN(parsedInput) && parsedInput > 0;
+  const roundingPreview = hasValidInput && roundToTen ? roundDebtToNearestTen(parsedInput) : null;
+  const finalAmountPreview = hasValidInput
+    ? roundToTen
+      ? roundingPreview.rounded
+      : round2(parsedInput)
+    : 0;
+
+  const getMemberName = (uid) => {
+    const found = members.find((m) => m.uid === uid);
+    return found ? getDisplayName(found) : 'Member';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!formData.creditor) {
-      toast.error('Please select who you owe money to');
+      toast.error('Please select who money is owed to');
       return;
     }
 
     if (formData.debtor === formData.creditor) {
-      toast.error('You cannot owe money to yourself');
+      toast.error('Debtor and creditor cannot be the same person');
       return;
     }
 
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
+    if (!hasValidInput) {
       toast.error('Please enter a valid amount');
       return;
     }
@@ -101,71 +98,91 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
     setLoading(true);
 
     try {
-      // Round debt amount to nearest 10
-      const inputAmount = parseFloat(formData.amount);
-      const rounding = roundDebtToNearestTen(inputAmount);
-      const roundedAmount = rounding.rounded;
-      
+      const finalAmount = roundToTen
+        ? roundDebtToNearestTen(parsedInput).rounded
+        : round2(parsedInput);
+      const nowIso = new Date().toISOString();
+
       if (isEditMode) {
-        // Update existing debt
         const debtRef = doc(db, 'households', household.id, 'debts', debt.id);
-        
-        // Calculate new remaining amount if original amount changed
-        let newRemainingAmount = debt.remainingAmount;
-        const oldOriginalAmount = debt.originalAmount || debt.remainingAmount;
-        if (roundedAmount !== oldOriginalAmount) {
-          const amountDifference = roundedAmount - oldOriginalAmount;
-          newRemainingAmount = Math.max(0, debt.remainingAmount + amountDifference);
-        }
+        const { paid } = getDebtAmounts(debt);
+        const newRemainingAmount = Math.max(0, round2(finalAmount - paid));
+        const newStatus =
+          newRemainingAmount <= 0.01 && debt.status === 'approved'
+            ? 'paid'
+            : debt.status === 'paid' && newRemainingAmount > 0.01
+            ? 'approved'
+            : debt.status;
 
         await updateDoc(debtRef, {
           debtor: formData.debtor,
           creditor: formData.creditor,
-          originalAmount: roundedAmount,
+          amount: finalAmount,
+          originalAmount: finalAmount,
           remainingAmount: newRemainingAmount,
+          roundedToTen: roundToTen,
           reason: formData.reason.trim(),
           date: formData.date,
           notes: formData.notes.trim(),
-          updatedAt: new Date().toISOString()
+          status: newStatus,
+          updatedAt: nowIso,
         });
+
+        await logActivity(
+          'debt_updated',
+          `${getMemberName(currentUser?.uid)} updated a debt (${getMemberName(formData.debtor)} -> ${getMemberName(formData.creditor)}): ৳${finalAmount.toFixed(2)}`,
+          { debtId: debt.id, amount: finalAmount }
+        );
 
         toast.success('Debt updated successfully!');
-        if (onSuccess) onSuccess({ ...formData, originalAmount: roundedAmount, remainingAmount: newRemainingAmount });
+        onSuccess?.({ ...formData, originalAmount: finalAmount, remainingAmount: newRemainingAmount });
       } else {
-        // Create new debt
         const debtsRef = collection(db, 'households', household.id, 'debts');
-        
-        await addDoc(debtsRef, {
+        const initialStatus = isManager ? 'approved' : 'pending';
+
+        const docRef = await addDoc(debtsRef, {
           debtor: formData.debtor,
           creditor: formData.creditor,
-          originalAmount: roundedAmount,
-          remainingAmount: roundedAmount,
+          amount: finalAmount,
+          originalAmount: finalAmount,
+          remainingAmount: finalAmount,
+          roundedToTen: roundToTen,
           reason: formData.reason.trim(),
           date: formData.date,
           notes: formData.notes.trim(),
-          status: 'pending', // pending, approved, rejected, paid
-          type: 'manual', // manual debts require approval, auto debts are from expenses
-          payments: [], // Array of payment records
-          createdAt: new Date().toISOString(),
+          status: initialStatus,
+          type: 'manual',
+          payments: [],
+          createdAt: nowIso,
           createdBy: currentUser.uid,
-          approvedBy: null,
-          approvedAt: null,
-          paidAt: null
+          approvedBy: isManager ? currentUser.uid : null,
+          approvedAt: isManager ? nowIso : null,
+          paidAt: null,
         });
 
-        toast.success('Debt record submitted for manager approval!');
-        
-        // Reset form
+        await logActivity(
+          'debt_created',
+          `${getMemberName(currentUser?.uid)} recorded a manual IOU (${getMemberName(formData.debtor)} -> ${getMemberName(formData.creditor)}) for ৳${finalAmount.toFixed(2)}`,
+          { debtId: docRef.id, amount: finalAmount, status: initialStatus }
+        );
+
+        toast.success(
+          isManager
+            ? 'Manual debt added and approved!'
+            : 'Manual IOU submitted for approval!'
+        );
+
         setFormData({
           debtor: currentUser?.uid || '',
           creditor: '',
           amount: '',
           reason: '',
           date: new Date().toISOString().split('T')[0],
-          notes: ''
+          notes: '',
         });
+        setRoundToTen(false);
 
-        if (onSuccess) onSuccess();
+        onSuccess?.();
       }
     } catch (error) {
       toast.error(isEditMode ? 'Failed to update debt record' : 'Failed to add debt record');
@@ -181,9 +198,9 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
         name="debtor"
         value={formData.debtor}
         onChange={handleChange}
-        options={members.map(member => ({
+        options={members.map((member) => ({
           value: member.uid,
-          label: getDisplayName(member)
+          label: getDisplayName(member),
         }))}
         required
       />
@@ -194,10 +211,10 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
         value={formData.creditor}
         onChange={handleChange}
         options={members
-          .filter(member => member.uid !== formData.debtor)
-          .map(member => ({
+          .filter((member) => member.uid !== formData.debtor)
+          .map((member) => ({
             value: member.uid,
-            label: getDisplayName(member)
+            label: getDisplayName(member),
           }))}
         required
       />
@@ -208,20 +225,35 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
           name="amount"
           type="number"
           step="0.01"
-          min="0"
+          min="0.01"
           value={formData.amount}
           onChange={handleChange}
           placeholder="0.00"
           icon={<span className="text-primary font-bold">৳</span>}
           required
         />
-        {debtRounding && (
-          <div className="p-3 bg-primary/10 rounded-lg border border-primary/20">
-            <p className="text-sm font-medium text-primary">Calculation:</p>
-            <p className="text-xs text-muted-foreground mt-1">{debtRounding.calculation}</p>
-            <p className="text-sm font-semibold text-primary mt-2">
-              Debt amount: ৳{debtRounding.rounded.toFixed(2)}
-            </p>
+
+        <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={roundToTen}
+            onChange={(e) => setRoundToTen(e.target.checked)}
+            className="w-4 h-4 rounded border-input text-primary"
+          />
+          <span>Round amount to nearest ৳10 (optional)</span>
+        </label>
+
+        {hasValidInput && (
+          <div className="p-2.5 bg-primary/10 rounded-lg border border-primary/20 text-xs">
+            {roundToTen && roundingPreview ? (
+              <p className="text-primary font-semibold">
+                Rounded: ৳{parsedInput.toFixed(2)} → ৳{finalAmountPreview.toFixed(2)}
+              </p>
+            ) : (
+              <p className="text-primary font-semibold">
+                Exact IOU amount: ৳{finalAmountPreview.toFixed(2)}
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -258,9 +290,17 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
         />
       </div>
 
+      {!isEditMode && (
+        <p className="text-xs text-muted-foreground">
+          {isManager
+            ? 'As manager, this manual IOU will be approved immediately.'
+            : 'Manual IOUs can be approved by the manager or the other member involved.'}
+        </p>
+      )}
+
       <div className="flex gap-3 pt-4">
         <Button type="submit" disabled={loading} className="flex-1">
-          {loading ? (isEditMode ? 'Updating...' : 'Submitting...') : (isEditMode ? 'Update Debt' : 'Submit Debt Record')}
+          {loading ? (isEditMode ? 'Updating...' : 'Submitting...') : isEditMode ? 'Update Debt' : 'Submit Debt Record'}
         </Button>
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -273,4 +313,3 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
 };
 
 export default DebtForm;
-

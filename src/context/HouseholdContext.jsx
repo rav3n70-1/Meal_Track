@@ -1,5 +1,5 @@
 // Household Context for managing household data and members
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import {
   collection,
   doc,
@@ -35,7 +35,14 @@ export const HouseholdProvider = ({ children }) => {
   const [expenses, setExpenses] = useState([]);
   const [debts, setDebts] = useState([]);
   const [recurringExpenses, setRecurringExpenses] = useState([]);
+  const [expensesLoaded, setExpensesLoaded] = useState(false);
+  const [debtsLoaded, setDebtsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
+  const debtsRefState = useRef([]);
+
+  useEffect(() => {
+    debtsRefState.current = debts;
+  }, [debts]);
 
   // Generate unique household invite code
   const generateInviteCode = () => {
@@ -255,10 +262,14 @@ export const HouseholdProvider = ({ children }) => {
       setMembers([]);
       setExpenses([]);
       setDebts([]);
+      setExpensesLoaded(false);
+      setDebtsLoaded(false);
       setLoading(false);
       return;
     }
 
+    setExpensesLoaded(false);
+    setDebtsLoaded(false);
     const householdId = userProfile.householdId;
 
     // Listen to household changes
@@ -310,6 +321,7 @@ export const HouseholdProvider = ({ children }) => {
       // Sort by date descending
       expensesData.sort((a, b) => new Date(b.date) - new Date(a.date));
       setExpenses(expensesData);
+      setExpensesLoaded(true);
     });
 
     // Listen to debts changes
@@ -322,6 +334,7 @@ export const HouseholdProvider = ({ children }) => {
       // Sort by date descending
       debtsData.sort((a, b) => new Date(b.date) - new Date(a.date));
       setDebts(debtsData);
+      setDebtsLoaded(true);
     });
 
     // Listen to recurring expenses
@@ -357,42 +370,29 @@ export const HouseholdProvider = ({ children }) => {
 
   // Auto-generate debts from expenses whenever expenses or members change
   useEffect(() => {
-    console.log('[Debug] Debt generation effect triggered');
-    console.log('[Debug] Inputs:', {
-      expensesCount: expenses?.length,
-      membersCount: members?.length,
-      expensesHash: expenses?.map(e => e.id).join(','),
-      membersHash: members?.map(m => m.uid).join(',')
-    });
-
-    if (!household || !members.length) {
-      console.log('[Debug] Skipping: Missing household or members');
+    if (!household || !members.length || !expensesLoaded || !debtsLoaded) {
       return;
     }
 
     const generateDebts = async () => {
       try {
-        console.log('[Debug] Calling updateAutomaticDebts...');
-        await updateAutomaticDebts(household.id, expenses, members, debts);
-        console.log('[Debug] updateAutomaticDebts completed');
+        await updateAutomaticDebts(household.id, expenses, members, debtsRefState.current);
       } catch (error) {
-        console.error('[Debug] Error in generateDebts:', error);
+        console.error('Error in generateDebts:', error);
       }
     };
 
-    // Add a small delay to avoid too many writes
-    const timeoutId = setTimeout(generateDebts, 1000);
-
+    const timeoutId = setTimeout(generateDebts, 600);
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expenses, members]);
+  }, [household?.id, expenses, members, expensesLoaded, debtsLoaded]);
 
-  // Manual function to recalculate debts (can be called explicitly after expense deletion)
+  // Manual function to recalculate debts (can be called explicitly after expense/payment changes)
   const recalculateDebts = async () => {
     if (!household || !members.length) return;
 
     try {
-      await updateAutomaticDebts(household.id, expenses, members, debts);
+      await updateAutomaticDebts(household.id, expenses, members, debtsRefState.current);
     } catch (error) {
       console.error('Error recalculating debts:', error);
       throw error;

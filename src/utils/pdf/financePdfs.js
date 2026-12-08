@@ -33,6 +33,7 @@ import {
   getExpenseTotalAmount,
   roundUpSharedAmount,
   calculateBalances,
+  getDebtAmounts,
 } from '../calculations.js';
 import { getDisplayName } from '../displayName.js';
 
@@ -321,9 +322,9 @@ export const generateExpenseReceiptPdf = (
       variant: 'neutral',
     },
     {
-      label: 'Rounded Share (Nearest 10)',
+      label: 'Per-Person Share',
       value: formatMoney(shareCalc.rounded),
-      subtext: 'Used for pairwise debt ledger',
+      subtext: 'Exact equal allocation',
       variant: 'info',
     },
   ]);
@@ -462,8 +463,8 @@ export const generateFinancialReportPdf = (
   });
 
   const approvedDebts = (Array.isArray(debts) ? debts : []).filter((d) => d?.status === 'approved');
-  const activeDebts = approvedDebts.filter((d) => toNumber(d?.remainingAmount) > EPS);
-  const totalDebtsRemaining = approvedDebts.reduce((s, d) => s + toNumber(d?.remainingAmount), 0);
+  const activeDebts = approvedDebts.filter((d) => getDebtAmounts(d).remaining > EPS);
+  const totalDebtsRemaining = approvedDebts.reduce((s, d) => s + getDebtAmounts(d).remaining, 0);
 
   const rentTotal = toNumber(rentSummary?.totalAmount);
   const rentPaid = toNumber(rentSummary?.paidAmount);
@@ -680,8 +681,7 @@ export const generateFinancialReportPdf = (
       d?.creditorName || resolveMemberDisplayName(d?.creditor, combinedMembers),
       'Member'
     );
-    const orig = toNumber(d?.originalAmount ?? d?.amount);
-    const rem = toNumber(d?.remainingAmount);
+    const { original: orig, remaining: rem } = getDebtAmounts(d);
     const status = String(d?.status || 'approved').toLowerCase();
     const badge =
       status === 'paid' || (status === 'approved' && rem <= EPS)
@@ -746,12 +746,12 @@ export const generateDebtsReportPdf = (
   const { filename, output } = normalizeOutputOptions(options, defaultName);
 
   const approved = safeDebts.filter((d) => d?.status === 'approved');
-  const active = approved.filter((d) => toNumber(d?.remainingAmount) > EPS);
+  const active = approved.filter((d) => getDebtAmounts(d).remaining > EPS);
   const pending = safeDebts.filter((d) => d?.status === 'pending');
   const paid = safeDebts.filter(
-    (d) => d?.status === 'paid' || (d?.status === 'approved' && toNumber(d?.remainingAmount) <= EPS)
+    (d) => d?.status === 'paid' || (d?.status === 'approved' && getDebtAmounts(d).remaining <= EPS)
   );
-  const totalActiveAmount = active.reduce((s, d) => s + toNumber(d?.remainingAmount), 0);
+  const totalActiveAmount = active.reduce((s, d) => s + getDebtAmounts(d).remaining, 0);
 
   const { memberBalances } = calculateBalances(
     Array.isArray(expenses) ? expenses : [],
@@ -862,9 +862,7 @@ export const generateDebtsReportPdf = (
     const creditorName = sanitizePdfText(
       d?.creditorName || d?.toName || resolveMemberDisplayName(d?.creditor, members)
     );
-    const orig = toNumber(d?.originalAmount ?? d?.amount);
-    const rem = toNumber(d?.remainingAmount);
-    const paidAmt = Math.max(0, orig - rem);
+    const { original: orig, paid: paidAmt, remaining: rem } = getDebtAmounts(d);
     const status = String(d?.status || 'approved').toLowerCase();
     const badge =
       status === 'paid' || (status === 'approved' && rem <= EPS)
@@ -921,7 +919,7 @@ export const generateDebtsReportPdf = (
   });
 
   const nonActive = safeDebts.filter(
-    (d) => !(d?.status === 'approved' && toNumber(d?.remainingAmount) > EPS)
+    (d) => !(d?.status === 'approved' && getDebtAmounts(d).remaining > EPS)
   );
   if (nonActive.length > 0) {
     drawSectionHeader(ctx, 'Settled & Pending Debts', {
@@ -974,14 +972,14 @@ export const generateMemberDebtStatementPdf = (
     (d) =>
       (d?.debtor === member.uid || d?.creditor === member.uid) &&
       d?.status === 'approved' &&
-      toNumber(d?.remainingAmount) > EPS
+      getDebtAmounts(d).remaining > EPS
   );
 
   const toPay = memberDebts.filter((d) => d.debtor === member.uid);
   const toReceive = memberDebts.filter((d) => d.creditor === member.uid);
 
-  const totalToPay = toPay.reduce((s, d) => s + toNumber(d?.remainingAmount), 0);
-  const totalToReceive = toReceive.reduce((s, d) => s + toNumber(d?.remainingAmount), 0);
+  const totalToPay = toPay.reduce((s, d) => s + getDebtAmounts(d).remaining, 0);
+  const totalToReceive = toReceive.reduce((s, d) => s + getDebtAmounts(d).remaining, 0);
   const netBalance = totalToReceive - totalToPay;
 
   const statusBadge =
@@ -1074,8 +1072,8 @@ export const generateMemberDebtStatementPdf = (
       { text: d?.type === 'auto' ? 'Auto' : 'Manual', align: 'center' },
       { text: formatPdfDate(d?.date || d?.createdAt), color: COLORS.inkMuted },
       { text: describeDebt(d), color: COLORS.inkBody },
-      { text: formatNumber(d?.originalAmount ?? d?.amount) },
-      { text: formatNumber(d?.remainingAmount), bold: true, color: STATUS_STYLES.danger.text },
+      { text: formatNumber(getDebtAmounts(d).original) },
+      { text: formatNumber(getDebtAmounts(d).remaining), bold: true, color: STATUS_STYLES.danger.text },
     ]),
     footerRow:
       toPay.length > 0
@@ -1112,8 +1110,8 @@ export const generateMemberDebtStatementPdf = (
       { text: d?.type === 'auto' ? 'Auto' : 'Manual', align: 'center' },
       { text: formatPdfDate(d?.date || d?.createdAt), color: COLORS.inkMuted },
       { text: describeDebt(d), color: COLORS.inkBody },
-      { text: formatNumber(d?.originalAmount ?? d?.amount) },
-      { text: formatNumber(d?.remainingAmount), bold: true, color: STATUS_STYLES.success.text },
+      { text: formatNumber(getDebtAmounts(d).original) },
+      { text: formatNumber(getDebtAmounts(d).remaining), bold: true, color: STATUS_STYLES.success.text },
     ]),
     footerRow:
       toReceive.length > 0
