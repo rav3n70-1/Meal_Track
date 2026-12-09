@@ -29,43 +29,45 @@ const PWABanners = () => {
   return (
     <>
       {/* Offline or Reconnect-Syncing Banner (top-center pill below navbar) */}
-      <AnimatePresence>
-        {!isOnline ? (
-          <motion.div
-            key="offline-pill"
-            initial={{ opacity: 0, y: -24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            className="fixed top-[calc(4rem+env(safe-area-inset-top))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
-          >
-            <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-amber-600 text-white text-xs sm:text-sm font-medium shadow-lg">
-              <WifiOff size={15} className="shrink-0" />
-              <span className="truncate">
-                {pendingSyncCount > 0
-                  ? `Offline — ${pendingSyncCount} change${pendingSyncCount > 1 ? 's' : ''} saved locally`
-                  : 'Offline mode — viewing cached data'}
-              </span>
-            </div>
-          </motion.div>
-        ) : showSyncingPill ? (
-          <motion.div
-            key="syncing-pill"
-            initial={{ opacity: 0, y: -24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            className="fixed top-[calc(4rem+env(safe-area-inset-top))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
-          >
-            <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs sm:text-sm font-medium shadow-lg">
-              <UploadCloud size={15} className="shrink-0 animate-pulse" />
-              <span className="truncate">
-                {pendingSyncCount > 0
-                  ? `Syncing ${pendingSyncCount} offline change${pendingSyncCount > 1 ? 's' : ''}...`
-                  : 'Syncing offline changes...'}
-              </span>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <div className="fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 pointer-events-none">
+        <AnimatePresence mode="wait">
+          {!isOnline ? (
+            <motion.div
+              key="offline-pill"
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+              className="w-full max-w-md pointer-events-auto"
+            >
+              <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-amber-600 text-white text-xs sm:text-sm font-medium shadow-lg">
+                <WifiOff size={15} className="shrink-0" />
+                <span className="truncate">
+                  {pendingSyncCount > 0
+                    ? `Offline — ${pendingSyncCount} change${pendingSyncCount > 1 ? 's' : ''} saved locally`
+                    : 'Offline mode — viewing cached data'}
+                </span>
+              </div>
+            </motion.div>
+          ) : showSyncingPill ? (
+            <motion.div
+              key="syncing-pill"
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+              className="w-full max-w-md pointer-events-auto"
+            >
+              <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs sm:text-sm font-medium shadow-lg">
+                <UploadCloud size={15} className="shrink-0 animate-pulse" />
+                <span className="truncate">
+                  {pendingSyncCount > 0
+                    ? `Syncing ${pendingSyncCount} offline change${pendingSyncCount > 1 ? 's' : ''}...`
+                    : 'Syncing offline changes...'}
+                </span>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
       {/* Update Available Prompt */}
       <AnimatePresence>
