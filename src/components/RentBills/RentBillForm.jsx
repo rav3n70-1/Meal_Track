@@ -1,7 +1,7 @@
-// Form for creating/editing Rent and Bills with category-based tracking
+// Modern Rent & Bills form (borderless table on desktop, member cards on mobile)
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import DatePicker from '../ui/DatePicker';
@@ -13,34 +13,30 @@ import toast from 'react-hot-toast';
 
 const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
   const { currentUser } = useAuth();
-  const { members, getUserRole } = useHousehold();
+  const { members } = useHousehold();
   const { rentBillMembers, createRentBill, updateRentBill } = useRentBills();
   const [loading, setLoading] = useState(false);
 
-  // Combine household members and rent-only members
   const allMembers = [
-    ...members.map(m => ({ ...m, isRentOnly: false })),
-    ...rentBillMembers.map(m => ({ ...m, isRentOnly: true }))
+    ...members.map((m) => ({ ...m, isRentOnly: false })),
+    ...rentBillMembers.map((m) => ({ ...m, isRentOnly: true })),
   ];
 
-  // Default categories
   const defaultCategories = ['Flat rent', 'Electricity', 'Housekeeper', 'Wifi'];
 
   const [categories, setCategories] = useState(defaultCategories);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [memberCategoryAmounts, setMemberCategoryAmounts] = useState({});
 
-  // Initialize form data
   useEffect(() => {
     if (bill && bill.categories && bill.memberCategoryAmounts) {
-      // Load existing bill data
       setCategories(bill.categories);
       setMemberCategoryAmounts(bill.memberCategoryAmounts);
     } else if (!bill) {
-      // Initialize empty amounts for new bill
       const initialAmounts = {};
-      allMembers.forEach(member => {
+      allMembers.forEach((member) => {
         initialAmounts[member.uid] = {};
-        defaultCategories.forEach(category => {
+        defaultCategories.forEach((category) => {
           initialAmounts[member.uid][category] = '';
         });
       });
@@ -52,10 +48,9 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
     totalAmount: bill?.totalAmount || '',
     dueDate: bill?.dueDate || new Date().toISOString().split('T')[0],
     description: bill?.description || '',
-    notes: bill?.notes || ''
+    notes: bill?.notes || '',
   });
 
-  // Calculate total for each member across all categories
   const calculateMemberTotal = (memberId) => {
     if (!memberCategoryAmounts[memberId]) return 0;
     return Object.values(memberCategoryAmounts[memberId]).reduce((sum, amt) => {
@@ -63,7 +58,6 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
     }, 0);
   };
 
-  // Calculate total for a category across all members
   const calculateCategoryTotal = (category) => {
     return allMembers.reduce((sum, member) => {
       const amount = memberCategoryAmounts[member.uid]?.[category] || 0;
@@ -71,58 +65,53 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
     }, 0);
   };
 
-  // Calculate total bill amount (sum of all category totals)
   const calculateBillTotal = () => {
-    return categories.reduce((sum, category) => {
-      return sum + calculateCategoryTotal(category);
-    }, 0);
+    return categories.reduce((sum, category) => sum + calculateCategoryTotal(category), 0);
   };
 
   const billTotal = calculateBillTotal();
 
-  // Handle member amount change for a specific category
   const handleMemberCategoryAmountChange = (memberId, category, amount) => {
-    setMemberCategoryAmounts(prev => ({
+    setMemberCategoryAmounts((prev) => ({
       ...prev,
       [memberId]: {
         ...prev[memberId],
-        [category]: amount
-      }
+        [category]: amount,
+      },
     }));
   };
 
-  // Add new category
   const handleAddCategory = () => {
-    const newCategory = prompt('Enter category name:');
-    if (newCategory && newCategory.trim()) {
-      const trimmedCategory = newCategory.trim();
-      if (categories.includes(trimmedCategory)) {
-        toast.error('This category already exists');
-        return;
-      }
-      setCategories([...categories, trimmedCategory]);
-      // Add empty amounts for new category to all members
-      const newAmounts = { ...memberCategoryAmounts };
-      allMembers.forEach(member => {
-        if (!newAmounts[member.uid]) {
-          newAmounts[member.uid] = {};
-        }
-        newAmounts[member.uid][trimmedCategory] = '';
-      });
-      setMemberCategoryAmounts(newAmounts);
+    const trimmedCategory = newCategoryName.trim();
+    if (!trimmedCategory) {
+      toast.error('Please enter a category name');
+      return;
     }
+    if (categories.some((c) => c.toLowerCase() === trimmedCategory.toLowerCase())) {
+      toast.error('This category already exists');
+      return;
+    }
+
+    setCategories([...categories, trimmedCategory]);
+    const newAmounts = { ...memberCategoryAmounts };
+    allMembers.forEach((member) => {
+      if (!newAmounts[member.uid]) {
+        newAmounts[member.uid] = {};
+      }
+      newAmounts[member.uid][trimmedCategory] = '';
+    });
+    setMemberCategoryAmounts(newAmounts);
+    setNewCategoryName('');
   };
 
-  // Remove category
   const handleRemoveCategory = (category) => {
     if (categories.length <= 1) {
       toast.error('You must have at least one category');
       return;
     }
-    setCategories(categories.filter(cat => cat !== category));
-    // Remove this category from all members
+    setCategories(categories.filter((cat) => cat !== category));
     const newAmounts = { ...memberCategoryAmounts };
-    allMembers.forEach(member => {
+    allMembers.forEach((member) => {
       if (newAmounts[member.uid]) {
         delete newAmounts[member.uid][category];
       }
@@ -132,8 +121,7 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Validation
+
     if (!formData.dueDate) {
       toast.error('Please select a due date');
       return;
@@ -143,8 +131,6 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
       toast.error('Please add at least one category');
       return;
     }
-
-    // Allow managers to set total amount independently; we won't block mismatch
 
     setLoading(true);
 
@@ -158,23 +144,19 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
         memberCategoryAmounts: memberCategoryAmounts,
         createdBy: currentUser.uid,
         createdByName: getDisplayName(currentUser),
-        // Add status and paidAmount fields
         status: (bill && bill.status) || 'unpaid',
         paidAmount: (bill && bill.paidAmount) || 0,
-        // Legacy support - calculate member breakdown
-        memberBreakdown: allMembers.map(member => ({
+        memberBreakdown: allMembers.map((member) => ({
           memberId: member.uid,
           memberName: getDisplayName(member),
-          amount: calculateMemberTotal(member.uid)
-        }))
+          amount: calculateMemberTotal(member.uid),
+        })),
       };
 
       if (bill && bill.id) {
-        // Update existing bill
         await updateRentBill(bill.id, billData);
         toast.success('Bill updated successfully');
       } else {
-        // Create new bill
         await createRentBill(billData);
         toast.success('Bill created successfully');
       }
@@ -190,129 +172,226 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
   return (
     <motion.form
       onSubmit={handleSubmit}
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-6"
+      transition={{ duration: 0.18 }}
+      className="space-y-5"
     >
-      {/* Description */}
-      <Input
-        label="Description"
-        type="text"
-        value={formData.description}
-        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-        placeholder="e.g., January 2024 Rent"
-        required
-      />
+      {/* Clean Live Summary Header */}
+      <div className="rounded-2xl bg-muted/40 border border-border/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-muted-foreground">
+          Prepared by <span className="font-medium text-foreground">{getDisplayName(currentUser)}</span>
+        </div>
+        <div className="flex items-baseline gap-2 tabular-nums">
+          <span className="text-xs text-muted-foreground">Total bill amount</span>
+          <span className="text-lg font-semibold text-foreground">৳{billTotal.toFixed(2)}</span>
+        </div>
+      </div>
 
-      {/* Due Date */}
-      <DatePicker
-        label="Due Date"
-        value={formData.dueDate}
-        onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-        required
-      />
-
-      {/* Total Bill Amount - Read-only display */}
-      <div className="space-y-2">
-        <label className="text-sm font-medium leading-none">Total Bill Amount</label>
-        <input
+      {/* Primary Fields */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Input
+          label="Description"
           type="text"
-          value={`৳${billTotal.toFixed(2)}`}
-          disabled
-          readOnly
-          className="w-full px-4 py-2 rounded-lg border border-input bg-muted text-muted-foreground cursor-not-allowed font-semibold"
+          value={formData.description}
+          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          placeholder="e.g., December 2026 Rent"
+          required
+        />
+
+        <DatePicker
+          label="Due Date"
+          value={formData.dueDate}
+          onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
+          required
         />
       </div>
 
-      {/* Created By (Read-only) */}
-      <div className="space-y-2">
-        <label className="text-sm font-medium leading-none">Created By</label>
-        <input
-          type="text"
-          value={getDisplayName(currentUser)}
-          disabled
-          readOnly
-          className="w-full px-4 py-2 rounded-lg border border-input bg-muted text-muted-foreground cursor-not-allowed"
-        />
-      </div>
-
-      {/* Category-Based Amount Table */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <label className="text-sm font-medium leading-none">Member Amounts by Category</label>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleAddCategory}
-            icon={<Plus size={16} />}
-          >
-            Add Category
-          </Button>
+      {/* Category Manager & Member Amounts */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <label className="text-sm font-medium text-foreground">Member amounts by category</label>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddCategory();
+                }
+              }}
+              placeholder="New category"
+              className="h-9 px-3 text-sm rounded-xl border border-border/70 bg-background flex-1 sm:w-44 focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleAddCategory}
+              icon={<Plus size={15} />}
+              className="rounded-xl shrink-0"
+            >
+              Add
+            </Button>
+          </div>
         </div>
 
-        <div className="border border-border rounded-lg overflow-hidden">
+        {/* Removable Category Chips */}
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((category) => (
+            <span
+              key={category}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-muted/60 border border-border/60"
+            >
+              <span>{category}</span>
+              {categories.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleRemoveCategory(category)}
+                  aria-label={`Remove ${category}`}
+                  className="text-muted-foreground hover:text-destructive transition-colors"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+
+        {/* Mobile Per-Member Cards */}
+        <div className="md:hidden space-y-3">
+          {allMembers.map((member) => (
+            <div
+              key={member.uid}
+              className="rounded-2xl border border-border/70 bg-muted/15 p-3.5 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold text-sm truncate">{getDisplayName(member)}</span>
+                  {member.isRentOnly && (
+                    <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full shrink-0">
+                      Rent only
+                    </span>
+                  )}
+                </div>
+                <span className="text-sm font-semibold text-primary tabular-nums shrink-0">
+                  ৳{calculateMemberTotal(member.uid).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {categories.map((category) => (
+                  <div key={category} className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground block truncate">
+                      {category}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={memberCategoryAmounts[member.uid]?.[category] || ''}
+                      onChange={(e) =>
+                        handleMemberCategoryAmountChange(member.uid, category, e.target.value)
+                      }
+                      className="w-full h-9 px-2.5 text-sm rounded-lg border border-border/70 bg-muted/25 focus:bg-background tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
+                      placeholder="0.00"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {/* Mobile Category Summary */}
+          <div className="rounded-2xl bg-muted/40 border border-border/70 p-3.5 space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Category totals</p>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs tabular-nums">
+              {categories.map((category) => (
+                <div key={category} className="flex items-center justify-between">
+                  <span className="text-muted-foreground truncate">{category}</span>
+                  <span className="font-semibold">৳{calculateCategoryTotal(category).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-border/60 text-sm font-semibold text-primary tabular-nums">
+              <span>Total bill</span>
+              <span>৳{billTotal.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Airy Table (No Vertical Cell Borders) */}
+        <div className="hidden md:block rounded-2xl border border-border/70 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-accent">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 text-left text-sm font-semibold border-r border-border">Member</th>
+                  <th className="px-4 py-3 text-left font-medium whitespace-nowrap">Member</th>
                   {categories.map((category) => (
-                    <th key={category} className="px-4 py-3 text-left text-sm font-semibold border-r border-border relative group">
-                      <div className="flex items-center gap-2">
-                        {category}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveCategory(category)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity text-red-500 hover:text-red-700"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                    <th key={category} className="px-3 py-3 text-left font-medium whitespace-nowrap">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate">{category}</span>
+                        {categories.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCategory(category)}
+                            title={`Remove ${category}`}
+                            className="text-muted-foreground/70 hover:text-destructive transition-colors"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
                       </div>
                     </th>
                   ))}
-                  <th className="px-4 py-3 text-left text-sm font-semibold bg-primary/10">Total</th>
+                  <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Total</th>
                 </tr>
               </thead>
-              <tbody>
-                {allMembers.map((member, memberIdx) => (
-                  <tr key={member.uid} className={`border-t border-border ${memberIdx % 2 === 0 ? 'bg-background' : 'bg-accent/30'}`}>
-                    <td className="px-4 py-3 border-r border-border font-medium">
+              <tbody className="divide-y divide-border/50">
+                {allMembers.map((member) => (
+                  <tr key={member.uid} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3 font-medium whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        {getDisplayName(member)}
+                        <span className="truncate max-w-[140px]">{getDisplayName(member)}</span>
                         {member.isRentOnly && (
-                          <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded">Rent Only</span>
+                          <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">
+                            Rent
+                          </span>
                         )}
                       </div>
                     </td>
-                    {categories.map((category, catIdx) => (
-                      <td key={category} className="px-4 py-3 border-r border-border">
+                    {categories.map((category) => (
+                      <td key={category} className="px-2.5 py-2.5 min-w-[105px]">
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={memberCategoryAmounts[member.uid]?.[category] || ''}
-                          onChange={(e) => handleMemberCategoryAmountChange(member.uid, category, e.target.value)}
-                          className="w-full px-2 py-1 rounded border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                          onChange={(e) =>
+                            handleMemberCategoryAmountChange(member.uid, category, e.target.value)
+                          }
+                          className="w-full h-9 px-2.5 text-sm rounded-lg border border-border/70 bg-muted/25 focus:bg-background tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
                           placeholder="0.00"
                         />
                       </td>
                     ))}
-                    <td className="px-4 py-3 bg-primary/10 font-semibold">
+                    <td className="px-4 py-3 font-semibold text-right tabular-nums whitespace-nowrap">
                       ৳{calculateMemberTotal(member.uid).toFixed(2)}
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-accent border-t-2 border-primary">
+              <tfoot className="bg-muted/40 border-t border-border">
                 <tr>
-                  <td className="px-4 py-3 font-bold border-r border-border">Category Total</td>
+                  <td className="px-4 py-3 font-semibold">Category total</td>
                   {categories.map((category) => (
-                    <td key={category} className="px-4 py-3 font-bold border-r border-border text-primary">
+                    <td key={category} className="px-3 py-3 font-semibold text-primary tabular-nums">
                       ৳{calculateCategoryTotal(category).toFixed(2)}
                     </td>
                   ))}
-                  <td className="px-4 py-3 font-bold bg-primary/20 text-primary">
+                  <td className="px-4 py-3 font-semibold text-right text-primary tabular-nums">
                     ৳{billTotal.toFixed(2)}
                   </td>
                 </tr>
@@ -323,35 +402,38 @@ const RentBillForm = ({ bill = null, onSuccess, onCancel }) => {
       </div>
 
       {/* Notes */}
-      <div className="space-y-2">
-        <label className="text-sm font-medium leading-none">Notes (Optional)</label>
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium leading-none">Notes (optional)</label>
         <textarea
           value={formData.notes}
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-          placeholder="Add any additional notes..."
-          className="w-full px-4 py-2 rounded-lg border border-input bg-background resize-none min-h-[80px] focus:outline-none focus:ring-2 focus:ring-ring"
+          placeholder="Add any additional notes"
+          className="w-full px-3.5 py-2 rounded-xl border border-border/70 bg-background resize-none min-h-[72px] text-sm focus:outline-none focus:ring-2 focus:ring-ring"
         />
       </div>
 
-      {/* Submit Buttons */}
-      <div className="flex gap-3 pt-4">
-        <Button
-          type="submit"
-          disabled={loading}
-          className="flex-1"
-        >
-          {loading ? 'Saving...' : bill ? 'Update Bill' : 'Create Bill'}
-        </Button>
-        {onCancel && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={loading}
-          >
-            Cancel
+      {/* Sticky Total + Submit Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border/60">
+        <div className="text-sm tabular-nums">
+          <span className="text-muted-foreground">Total bill: </span>
+          <span className="font-semibold text-foreground">৳{billTotal.toFixed(2)}</span>
+        </div>
+        <div className="flex gap-2.5 sm:min-w-[240px]">
+          <Button type="submit" disabled={loading} className="flex-1 rounded-xl">
+            {loading ? 'Saving...' : bill ? 'Update Bill' : 'Create Bill'}
           </Button>
-        )}
+          {onCancel && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onCancel}
+              disabled={loading}
+              className="rounded-xl"
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
       </div>
     </motion.form>
   );

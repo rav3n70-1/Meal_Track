@@ -1,12 +1,10 @@
-// Component for managing rent-only members
+// Clean modern Rent-Only Members grid with quiet icon controls
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserPlus, Edit2, Trash2, Mail, User, Phone, MessageSquare } from 'lucide-react';
-import Card from '../ui/Card';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Modal from '../ui/Modal';
-import Badge from '../ui/Badge';
 import SendWhatsAppModal from '../WhatsApp/SendWhatsAppModal';
 import { useRentBills } from '../../context/RentBillsContext';
 import { useHousehold } from '../../context/HouseholdContext';
@@ -22,16 +20,16 @@ const RentBillMembers = () => {
   const [selectedMembersForMessage, setSelectedMembersForMessage] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // Combine all members (household + rent-only) for messaging
   const allMembers = [
-    ...members.map(m => ({ ...m, isRentOnly: false })),
-    ...rentBillMembers.map(m => ({ ...m, isRentOnly: true }))
+    ...members.map((m) => ({ ...m, isRentOnly: false })),
+    ...rentBillMembers.map((m) => ({ ...m, isRentOnly: true })),
   ];
+
   const [formData, setFormData] = useState({
     email: '',
     name: '',
     nickname: '',
-    mobileNumber: ''
+    mobileNumber: '',
   });
 
   const handleAddMember = async (e) => {
@@ -50,11 +48,8 @@ const RentBillMembers = () => {
     setLoading(true);
 
     try {
-      // Create a unique ID based on email for tracking purposes
-      // The member doesn't need to login - this is just for record keeping
       const memberId = 'rentmember_' + formData.email.replace(/[@.]/g, '_').toLowerCase();
-      
-      // Validate phone number if provided
+
       if (formData.mobileNumber && !/^[\d\s\-\+\(\)]+$/.test(formData.mobileNumber.trim())) {
         toast.error('Please enter a valid phone number');
         setLoading(false);
@@ -67,7 +62,7 @@ const RentBillMembers = () => {
         name: formData.name,
         nickname: formData.nickname,
         mobileNumber: formData.mobileNumber.trim() || null,
-        isRentOnly: true
+        isRentOnly: true,
       });
 
       toast.success('Rent-only member added successfully');
@@ -86,7 +81,6 @@ const RentBillMembers = () => {
     setLoading(true);
 
     try {
-      // Validate phone number if provided
       if (formData.mobileNumber && !/^[\d\s\-\+\(\)]+$/.test(formData.mobileNumber.trim())) {
         toast.error('Please enter a valid phone number');
         setLoading(false);
@@ -96,7 +90,7 @@ const RentBillMembers = () => {
       await updateRentBillMember(selectedMember.uid, {
         name: formData.name,
         nickname: formData.nickname,
-        mobileNumber: formData.mobileNumber.trim() || null
+        mobileNumber: formData.mobileNumber.trim() || null,
       });
 
       toast.success('Member updated successfully');
@@ -112,7 +106,7 @@ const RentBillMembers = () => {
 
   const handleRemoveMember = async (member) => {
     const memberBills = getMemberRentBills(member.uid);
-    
+
     if (memberBills.length > 0) {
       const confirmed = window.confirm(
         `This member has ${memberBills.length} bill(s). Removing them will not delete their bills. Continue?`
@@ -136,7 +130,7 @@ const RentBillMembers = () => {
       email: member.email,
       name: member.name,
       nickname: member.nickname || '',
-      mobileNumber: member.mobileNumber || ''
+      mobileNumber: member.mobileNumber || '',
     });
     setShowEditModal(true);
   };
@@ -154,127 +148,146 @@ const RentBillMembers = () => {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-        <h2 className="text-xl font-semibold">Rent-Only Members</h2>
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">Rent-only members</h2>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Roommates tracked only for rent and utility bills
+          </p>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button
+            size="sm"
             variant="outline"
             onClick={() => handleSendMessage()}
-            icon={<MessageSquare size={18} />}
+            icon={<MessageSquare size={15} />}
+            className="rounded-xl flex-1 sm:flex-none"
           >
             Send Message
           </Button>
           <Button
+            size="sm"
             onClick={() => setShowAddModal(true)}
-            icon={<UserPlus size={18} />}
+            icon={<UserPlus size={15} />}
+            className="rounded-xl flex-1 sm:flex-none"
           >
             Add Member
           </Button>
         </div>
       </div>
 
-      {/* Members List */}
+      {/* Members Grid */}
       {rentBillMembers.length === 0 ? (
-        <Card className="p-8 text-center">
-          <div className="text-muted-foreground">
-            <User size={48} className="mx-auto mb-4 opacity-50" />
-            <p className="mb-2">No rent-only members yet</p>
-            <p className="text-sm">Add members who only need to track and pay rent/bills</p>
-          </div>
-        </Card>
+        <div className="rounded-2xl border border-border/70 bg-card p-10 text-center">
+          <User size={38} className="mx-auto mb-3 text-muted-foreground/40" />
+          <p className="text-sm font-medium text-foreground mb-1">No rent-only members yet</p>
+          <p className="text-xs text-muted-foreground">
+            Add members who only need to track and pay rent/bills
+          </p>
+        </div>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <AnimatePresence>
             {rentBillMembers.map((member, index) => {
               const memberBills = getMemberRentBills(member.uid);
-              const unpaidBills = memberBills.filter(b => b.status === 'unpaid').length;
-              
+              const unpaidBills = memberBills.filter((b) => b.status === 'unpaid').length;
+
               return (
                 <motion.div
                   key={member.uid}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  transition={{ delay: index * 0.05 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.18, delay: index * 0.03 }}
                 >
-                  <Card className="p-4">
-                    <div className="flex flex-col sm:flex-row justify-between gap-4">
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-start gap-2">
-                          <div className="flex-1">
-                            <h3 className="text-lg font-semibold flex items-center gap-2">
+                  <div className="rounded-2xl border border-border/70 bg-card p-4 h-full flex flex-col justify-between gap-3 hover:border-border transition-colors">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-sm shrink-0">
+                            {(member.name || member.email || 'M')[0].toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-sm sm:text-base font-semibold truncate">
                               {member.name}
                               {member.nickname && (
-                                <span className="text-sm text-muted-foreground font-normal">
+                                <span className="text-xs text-muted-foreground font-normal ml-1.5">
                                   ({member.nickname})
                                 </span>
                               )}
                             </h3>
-                            <p className="text-sm text-muted-foreground flex items-center gap-1 break-all">
-                              <Mail size={14} className="shrink-0" />
-                              {member.email}
-                            </p>
-                            {member.mobileNumber && (
-                              <p className="text-sm text-muted-foreground flex items-center gap-1">
-                                <Phone size={14} />
-                                {member.mobileNumber}
-                              </p>
-                            )}
+                            <span className="inline-block text-[11px] font-medium text-muted-foreground">
+                              Rent only
+                            </span>
                           </div>
-                          <Badge variant="primary">Rent Only</Badge>
                         </div>
 
-                        <div className="flex gap-4 text-sm">
-                          <div>
-                            <span className="text-muted-foreground">Total Bills: </span>
-                            <span className="font-semibold">{memberBills.length}</span>
-                          </div>
-                          {unpaidBills > 0 && (
-                            <div>
-                              <span className="text-muted-foreground">Unpaid: </span>
-                              <span className="font-semibold text-red-600">{unpaidBills}</span>
-                            </div>
+                        {/* Quiet Top-Right Icon Actions */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {member.mobileNumber && (
+                            <button
+                              type="button"
+                              onClick={() => handleSendMessage(member)}
+                              title="Send WhatsApp message"
+                              aria-label={`Message ${member.name}`}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                            >
+                              <MessageSquare size={15} />
+                            </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(member)}
+                            title="Edit member"
+                            aria-label={`Edit ${member.name}`}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                          >
+                            <Edit2 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMember(member)}
+                            title="Remove member"
+                            aria-label={`Remove ${member.name}`}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                          >
+                            <Trash2 size={15} />
+                          </button>
                         </div>
+                      </div>
 
-                        {member.createdAt && (
-                          <p className="text-xs text-muted-foreground">
-                            Added: {new Date(member.createdAt.seconds * 1000).toLocaleDateString()}
+                      <div className="space-y-1 text-xs text-muted-foreground">
+                        <p className="flex items-center gap-1.5 break-all">
+                          <Mail size={13} className="shrink-0" />
+                          <span>{member.email}</span>
+                        </p>
+                        {member.mobileNumber && (
+                          <p className="flex items-center gap-1.5">
+                            <Phone size={13} className="shrink-0" />
+                            <span>{member.mobileNumber}</span>
                           </p>
                         )}
                       </div>
-
-                      {/* Actions */}
-                      <div className="flex flex-wrap sm:flex-col gap-2">
-                        {member.mobileNumber && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleSendMessage(member)}
-                            icon={<MessageSquare size={16} />}
-                            title="Send WhatsApp message"
-                          >
-                            Message
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openEditModal(member)}
-                          icon={<Edit2 size={16} />}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => handleRemoveMember(member)}
-                          icon={<Trash2 size={16} />}
-                        >
-                          Remove
-                        </Button>
-                      </div>
                     </div>
-                  </Card>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-border/50 text-xs tabular-nums text-muted-foreground">
+                      <span>
+                        <strong className="text-foreground">{memberBills.length}</strong> bills
+                      </span>
+                      <span>·</span>
+                      <span
+                        className={
+                          unpaidBills > 0 ? 'text-rose-600 dark:text-rose-400 font-medium' : ''
+                        }
+                      >
+                        {unpaidBills} unpaid
+                      </span>
+                      {member.createdAt?.seconds && (
+                        <span className="ml-auto">
+                          Added {new Date(member.createdAt.seconds * 1000).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </motion.div>
               );
             })}
@@ -293,11 +306,8 @@ const RentBillMembers = () => {
         size="md"
       >
         <form onSubmit={handleAddMember} className="space-y-4">
-          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 text-sm">
-            <p className="text-blue-800 dark:text-blue-200">
-              <strong>Note:</strong> This creates a record for tracking rent/bills for members who are not part of the household expenses. 
-              This is for record-keeping purposes only - they don't need to login to the system.
-            </p>
+          <div className="bg-muted/50 border border-border/70 rounded-xl p-3.5 text-xs sm:text-sm text-muted-foreground">
+            Creates a record for members who only track rent and bills. They don&apos;t need to sign in.
           </div>
 
           <Input
@@ -335,15 +345,11 @@ const RentBillMembers = () => {
             icon={<Phone size={18} />}
           />
           <p className="text-xs text-muted-foreground">
-            Used for WhatsApp notifications about bills and payments
+            Used for WhatsApp reminders about bills and payments
           </p>
 
-          <div className="flex gap-3 pt-4">
-            <Button
-              type="submit"
-              disabled={loading}
-              className="flex-1"
-            >
+          <div className="flex gap-2.5 pt-2">
+            <Button type="submit" disabled={loading} className="flex-1 rounded-xl">
               {loading ? 'Adding...' : 'Add Member'}
             </Button>
             <Button
@@ -354,6 +360,7 @@ const RentBillMembers = () => {
                 setFormData({ email: '', name: '', nickname: '', mobileNumber: '' });
               }}
               disabled={loading}
+              className="rounded-xl"
             >
               Cancel
             </Button>
@@ -373,13 +380,7 @@ const RentBillMembers = () => {
         size="md"
       >
         <form onSubmit={handleEditMember} className="space-y-4">
-          <Input
-            label="Email Address"
-            type="email"
-            value={formData.email}
-            disabled
-            readOnly
-          />
+          <Input label="Email Address" type="email" value={formData.email} disabled readOnly />
 
           <Input
             label="Full Name"
@@ -407,15 +408,11 @@ const RentBillMembers = () => {
             icon={<Phone size={18} />}
           />
           <p className="text-xs text-muted-foreground">
-            Used for WhatsApp notifications about bills and payments
+            Used for WhatsApp reminders about bills and payments
           </p>
 
-          <div className="flex gap-3 pt-4">
-            <Button
-              type="submit"
-              disabled={loading}
-              className="flex-1"
-            >
+          <div className="flex gap-2.5 pt-2">
+            <Button type="submit" disabled={loading} className="flex-1 rounded-xl">
               {loading ? 'Updating...' : 'Update Member'}
             </Button>
             <Button
@@ -427,6 +424,7 @@ const RentBillMembers = () => {
                 setFormData({ email: '', name: '', nickname: '', mobileNumber: '' });
               }}
               disabled={loading}
+              className="rounded-xl"
             >
               Cancel
             </Button>
@@ -449,4 +447,3 @@ const RentBillMembers = () => {
 };
 
 export default RentBillMembers;
-
