@@ -1,7 +1,8 @@
 // Form component for adding new expenses (supports multiple items)
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineAddDoc, offlineUpdateDoc } from '../../utils/offlineFirestore';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useActivity } from '../../context/ActivityContext';
@@ -136,7 +137,7 @@ const ExpenseForm = ({ expense = null, onSuccess, onCancel }) => {
       if (expense?.id) {
         // Update existing expense - preserve original fields
         const expenseRef = doc(db, 'households', household.id, 'expenses', expense.id);
-        await updateDoc(expenseRef, {
+        await offlineUpdateDoc(expenseRef, {
           ...expenseData,
           // Preserve original metadata
           status: expense.status || 'pending',
@@ -150,7 +151,7 @@ const ExpenseForm = ({ expense = null, onSuccess, onCancel }) => {
       } else {
         // Create new expense
         const expensesRef = collection(db, 'households', household.id, 'expenses');
-        await addDoc(expensesRef, {
+        await offlineAddDoc(expensesRef, {
           ...expenseData,
           status: 'pending',
           createdAt: new Date().toISOString(),

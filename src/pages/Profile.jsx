@@ -15,8 +15,9 @@ import { useLanguage } from '../context/LanguageContext';
 import { calculateBalances, getExpenseTotalAmount } from '../utils/calculations';
 import { getDisplayName, getFullName } from '../utils/displayName';
 import Loading from '../components/ui/Loading';
-import { updateDoc, doc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { offlineUpdateDoc } from '../utils/offlineFirestore';
 import toast from 'react-hot-toast';
 
 const Profile = () => {
@@ -81,7 +82,7 @@ const Profile = () => {
     setSavingPhone(true);
     try {
       const memberRef = doc(db, 'households', household.id, 'members', currentUser.uid);
-      await updateDoc(memberRef, {
+      await offlineUpdateDoc(memberRef, {
         mobileNumber: phoneNumber.trim() || null,
         updatedAt: new Date().toISOString()
       });
@@ -107,7 +108,7 @@ const Profile = () => {
     setSavingPaymentLink(true);
     try {
       const memberRef = doc(db, 'households', household.id, 'members', currentUser.uid);
-      await updateDoc(memberRef, {
+      await offlineUpdateDoc(memberRef, {
         paymentLink: paymentLink.trim() || null,
         updatedAt: new Date().toISOString()
       });
@@ -511,7 +512,7 @@ const Profile = () => {
           currentUser={currentUser}
           userProfile={userProfile}
           household={household}
-          onSuccess={() => window.location.reload()}
+          onSuccess={() => setShowNicknameModal(false)}
         />
 
         {/* Quick Actions */}

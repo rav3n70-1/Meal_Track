@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { motion } from 'framer-motion';
 import { CheckCircle, Circle, Trash2, Loader2, User } from 'lucide-react';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc, offlineDeleteDoc } from '../../utils/offlineFirestore';
 
 const ShoppingListItem = ({ item, householdId }) => {
   const [isUpdating, setIsUpdating] = useState(false);
@@ -13,7 +14,7 @@ const ShoppingListItem = ({ item, householdId }) => {
     setIsUpdating(true);
     try {
       const itemRef = doc(db, 'households', householdId, 'shoppingList', item.id);
-      await updateDoc(itemRef, {
+      await offlineUpdateDoc(itemRef, {
         completed: !item.completed
       });
     } catch (error) {
@@ -30,7 +31,7 @@ const ShoppingListItem = ({ item, householdId }) => {
     setIsUpdating(true);
     try {
       const itemRef = doc(db, 'households', householdId, 'shoppingList', item.id);
-      await deleteDoc(itemRef);
+      await offlineDeleteDoc(itemRef);
     } catch (error) {
       console.error('Error deleting item:', error);
       setIsUpdating(false); // Only set false on error, as successful delete removes component

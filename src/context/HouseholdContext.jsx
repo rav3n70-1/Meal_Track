@@ -16,6 +16,12 @@ import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
 import { updateAutomaticDebts } from '../utils/debtGeneration';
 import { processDueRecurringExpenses } from '../utils/recurringExpenses';
+import {
+  offlineUpdateDoc,
+  offlineDeleteDoc,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const HouseholdContext = createContext();
 
@@ -49,9 +55,12 @@ export const HouseholdProvider = ({ children }) => {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
   };
 
-  // Create new household
+  // Create new household (requires online connection)
   const createHousehold = async (householdName) => {
     if (!currentUser) throw new Error('User must be logged in');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Creating a household requires an internet connection.');
+    }
 
     try {
       const householdRef = doc(collection(db, 'households'));
@@ -111,9 +120,12 @@ export const HouseholdProvider = ({ children }) => {
     }
   };
 
-  // Join existing household with invite code
+  // Join existing household with invite code (requires online connection)
   const joinHousehold = async (inviteCode) => {
     if (!currentUser) throw new Error('User must be logged in');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Joining a household requires an internet connection.');
+    }
 
     try {
       // Find household with invite code
@@ -201,7 +213,7 @@ export const HouseholdProvider = ({ children }) => {
 
     try {
       const memberRef = doc(db, 'households', household.id, 'members', memberId);
-      await updateDoc(memberRef, {
+      await offlineUpdateDoc(memberRef, {
         ...updates,
         updatedAt: new Date().toISOString()
       });
@@ -233,22 +245,24 @@ export const HouseholdProvider = ({ children }) => {
 
     try {
       const memberRef = doc(db, 'households', household.id, 'members', memberId);
-      await deleteDoc(memberRef);
+      await offlineDeleteDoc(memberRef);
 
       // Try to update user profile to remove household ID
       // This may fail due to permissions (only users can update their own profile)
       // but that's okay - the member is already removed from the household
-      try {
-        const userRef = doc(db, 'users', memberId);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          await updateDoc(userRef, {
-            householdId: null
-          });
+      if (navigator.onLine) {
+        try {
+          const userRef = doc(db, 'users', memberId);
+          const userSnap = await getDoc(userRef);
+          if (userSnap.exists()) {
+            await updateDoc(userRef, {
+              householdId: null
+            });
+          }
+        } catch (userUpdateError) {
+          // Silently fail - user will see they're removed when they reload
+          // They can rejoin another household if needed
         }
-      } catch (userUpdateError) {
-        // Silently fail - user will see they're removed when they reload
-        // They can rejoin another household if needed
       }
     } catch (error) {
       throw error;
@@ -274,36 +288,43 @@ export const HouseholdProvider = ({ children }) => {
 
     // Listen to household changes
     const householdRef = doc(db, 'households', householdId);
-    const unsubscribeHousehold = onSnapshot(householdRef, (doc) => {
-      if (doc.exists()) {
-        setHousehold({ id: doc.id, ...doc.data() });
+    const unsubscribeHousehold = onSnapshot(
+      householdRef,
+      { includeMetadataChanges: true },
+      (docSnap) => {
+        reportSnapshotMetadata('household', docSnap);
+        if (docSnap.exists()) {
+          setHousehold({ id: docSnap.id, ...docSnap.data() });
+        }
       }
-    });
+    );
 
     // Listen to members changes
     const membersRef = collection(db, 'households', householdId, 'members');
     const unsubscribeMembers = onSnapshot(
       membersRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        reportSnapshotMetadata('members', snapshot);
         const membersData = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
         }));
         setMembers(membersData);
 
-        // Check if current user is still a member
-        const isStillMember = membersData.some(m => m.uid === currentUser.uid);
-        if (!isStillMember) {
-          // User has been removed from household - clear their householdId
-          const userRef = doc(db, 'users', currentUser.uid);
-          updateDoc(userRef, { householdId: null }).catch(() => { });
-          // Reload user profile to reflect the change
-          loadUserProfile(currentUser.uid);
+        // CRITICAL: Only check removal on authoritative server snapshots (never wipe householdId offline!)
+        if (!snapshot.metadata.fromCache && navigator.onLine) {
+          const isStillMember = membersData.some(m => m.uid === currentUser.uid);
+          if (!isStillMember) {
+            const userRef = doc(db, 'users', currentUser.uid);
+            updateDoc(userRef, { householdId: null }).catch(() => { });
+            loadUserProfile(currentUser.uid);
+          }
         }
       },
       (error) => {
-        // If we get a permission error, user might have been removed
-        if (error.code === 'permission-denied') {
+        // Only clear householdId on genuine online permission-denied
+        if (error.code === 'permission-denied' && navigator.onLine) {
           const userRef = doc(db, 'users', currentUser.uid);
           updateDoc(userRef, { householdId: null }).catch(() => { });
           loadUserProfile(currentUser.uid);
@@ -313,49 +334,66 @@ export const HouseholdProvider = ({ children }) => {
 
     // Listen to expenses changes
     const expensesRef = collection(db, 'households', householdId, 'expenses');
-    const unsubscribeExpenses = onSnapshot(expensesRef, (snapshot) => {
-      const expensesData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      // Sort by date descending
-      expensesData.sort((a, b) => new Date(b.date) - new Date(a.date));
-      setExpenses(expensesData);
-      setExpensesLoaded(true);
-    });
+    const unsubscribeExpenses = onSnapshot(
+      expensesRef,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        reportSnapshotMetadata('expenses', snapshot);
+        const expensesData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+          _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
+        }));
+        // Sort by date descending
+        expensesData.sort((a, b) => new Date(b.date) - new Date(a.date));
+        setExpenses(expensesData);
+        setExpensesLoaded(true);
+      }
+    );
 
     // Listen to debts changes
     const debtsRef = collection(db, 'households', householdId, 'debts');
-    const unsubscribeDebts = onSnapshot(debtsRef, (snapshot) => {
-      const debtsData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      // Sort by date descending
-      debtsData.sort((a, b) => new Date(b.date) - new Date(a.date));
-      setDebts(debtsData);
-      setDebtsLoaded(true);
-    });
+    const unsubscribeDebts = onSnapshot(
+      debtsRef,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        reportSnapshotMetadata('debts', snapshot);
+        const debtsData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+          _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
+        }));
+        // Sort by date descending
+        debtsData.sort((a, b) => new Date(b.date) - new Date(a.date));
+        setDebts(debtsData);
+        setDebtsLoaded(true);
+      }
+    );
 
     // Listen to recurring expenses
     const recurringRef = collection(db, 'households', householdId, 'recurringExpenses');
-    const unsubscribeRecurring = onSnapshot(recurringRef, (snapshot) => {
-      const recurringData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      // Sort active ones first, then by nextDueDate
-      recurringData.sort((a, b) => {
-        if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-        return new Date(a.nextDueDate) - new Date(b.nextDueDate);
-      });
-      setRecurringExpenses(recurringData);
-      
-      // Trigger automation engine whenever recurring expenses change (or load initially)
-      if (currentUser) {
-        processDueRecurringExpenses(householdId, currentUser);
+    const unsubscribeRecurring = onSnapshot(
+      recurringRef,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        reportSnapshotMetadata('recurringExpenses', snapshot);
+        const recurringData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        // Sort active ones first, then by nextDueDate
+        recurringData.sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+          return new Date(a.nextDueDate) - new Date(b.nextDueDate);
+        });
+        setRecurringExpenses(recurringData);
+
+        // Only run background recurring automation when online
+        if (currentUser && navigator.onLine && !snapshot.metadata.fromCache) {
+          processDueRecurringExpenses(householdId, currentUser);
+        }
       }
-    });
+    );
 
     setLoading(false);
 
@@ -365,8 +403,13 @@ export const HouseholdProvider = ({ children }) => {
       unsubscribeExpenses();
       unsubscribeDebts();
       unsubscribeRecurring();
+      clearSnapshotMetadata('household');
+      clearSnapshotMetadata('members');
+      clearSnapshotMetadata('expenses');
+      clearSnapshotMetadata('debts');
+      clearSnapshotMetadata('recurringExpenses');
     };
-  }, [currentUser, userProfile]);
+  }, [currentUser?.uid, userProfile?.householdId]);
 
   // Auto-generate debts from expenses whenever expenses or members change
   useEffect(() => {
@@ -399,9 +442,12 @@ export const HouseholdProvider = ({ children }) => {
     }
   };
 
-  // Delete household
+  // Delete household (requires online connection)
   const deleteHousehold = async () => {
     if (!household || !currentUser) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Deleting a household requires an internet connection.');
+    }
     try {
       const userRole = getUserRole();
       if (userRole !== 'manager') {

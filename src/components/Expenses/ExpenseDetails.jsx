@@ -1,7 +1,8 @@
 // Component to show detailed expense information and approval actions
 import React, { useState, useEffect } from 'react';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc, offlineDeleteDoc } from '../../utils/offlineFirestore';
 import { format } from 'date-fns';
 import { 
   CheckCircle, 
@@ -61,7 +62,7 @@ const ExpenseDetails = ({ expense, isOpen, onClose, onEdit }) => {
     setLoading(true);
     try {
       const expenseRef = doc(db, 'households', household.id, 'expenses', expense.id);
-      await updateDoc(expenseRef, {
+      await offlineUpdateDoc(expenseRef, {
         status: 'approved',
         approvedBy: currentUser.uid,
         approvedAt: new Date().toISOString()
@@ -92,7 +93,7 @@ const ExpenseDetails = ({ expense, isOpen, onClose, onEdit }) => {
     setLoading(true);
     try {
       const expenseRef = doc(db, 'households', household.id, 'expenses', expense.id);
-      await updateDoc(expenseRef, {
+      await offlineUpdateDoc(expenseRef, {
         status: 'rejected',
         approvedBy: currentUser.uid,
         approvedAt: new Date().toISOString()
@@ -140,7 +141,7 @@ const ExpenseDetails = ({ expense, isOpen, onClose, onEdit }) => {
       const remainingExpenses = expenses.filter(exp => exp.id !== expense.id);
       
       // Delete the expense
-      await deleteDoc(expenseRef);
+      await offlineDeleteDoc(expenseRef);
 
       // If the expense was approved, immediately recalculate debts to remove/adjust related auto debts
       if (wasApproved && members.length > 0 && remainingExpenses.length >= 0) {

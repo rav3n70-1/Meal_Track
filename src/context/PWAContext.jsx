@@ -1,6 +1,12 @@
-// PWA lifecycle context: Service Worker updates, install prompt, iOS guide, and online status
+// PWA & Offline Sync Context: Service Worker updates, install prompt, iOS guide, online status, and Firestore sync tracking
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { isOfflinePersistenceEnabled } from '../firebase/config';
+import {
+  getOfflineSyncState,
+  subscribeOfflineSync,
+  syncPendingFirestoreWrites,
+} from '../utils/offlineFirestore';
 
 const PWAContext = createContext(null);
 
@@ -22,7 +28,6 @@ const detectIOS = () => {
   const isIOSDevice =
     /iPad|iPhone|iPod/.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // Exclude Chrome/Firefox/Edge on iOS where Safari share-to-home-screen differs
   return isIOSDevice && !window.MSStream;
 };
 
@@ -55,6 +60,7 @@ export const PWAProvider = ({ children }) => {
   const [bannerDismissed, setBannerDismissed] = useState(isDismissedRecently);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [syncState, setSyncState] = useState(getOfflineSyncState);
   const registrationRef = useRef(null);
 
   const {
@@ -65,7 +71,6 @@ export const PWAProvider = ({ children }) => {
     onRegisteredSW(_swUrl, registration) {
       registrationRef.current = registration;
       if (registration) {
-        // Periodically check for updates every 60 minutes while app is open
         setInterval(() => {
           if (document.visibilityState === 'visible' && navigator.onLine) {
             registration.update().catch(() => {});
@@ -74,29 +79,39 @@ export const PWAProvider = ({ children }) => {
       }
     },
     onRegisterError() {
-      // Silently ignore registration errors (e.g., unsupported private mode)
+      // Silently ignore registration errors
     },
   });
 
-  // Check for SW updates when user switches back to the installed PWA
+  // Subscribe to Firestore offline pending write & sync state
+  useEffect(() => {
+    return subscribeOfflineSync(setSyncState);
+  }, []);
+
+  // Check for SW updates when returning to the PWA
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (
-        document.visibilityState === 'visible' &&
-        navigator.onLine &&
-        registrationRef.current
-      ) {
-        registrationRef.current.update().catch(() => {});
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        registrationRef.current?.update().catch(() => {});
+        if (getOfflineSyncState().pendingCount > 0) {
+          syncPendingFirestoreWrites({ silent: true });
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
-  // Track online/offline network status
+  // Track online/offline network status & auto-flush pending Firestore writes on reconnect
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncPendingFirestoreWrites({ silent: false });
+      registrationRef.current?.update().catch(() => {});
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -192,12 +207,21 @@ export const PWAProvider = ({ children }) => {
     }
   }, []);
 
+  const syncNow = useCallback(async () => {
+    return syncPendingFirestoreWrites({ silent: false });
+  }, []);
+
   return (
     <PWAContext.Provider
       value={{
         isInstalled,
         isIOS,
         isOnline,
+        isOfflinePersistenceEnabled,
+        pendingSyncCount: syncState.pendingCount,
+        isSyncing: syncState.isSyncing,
+        lastSyncedAt: syncState.lastSyncedAt,
+        syncNow,
         canInstall,
         hasNativeInstallPrompt: !!deferredPrompt,
         bannerDismissed,
@@ -218,4 +242,3 @@ export const PWAProvider = ({ children }) => {
     </PWAContext.Provider>
   );
 };
-

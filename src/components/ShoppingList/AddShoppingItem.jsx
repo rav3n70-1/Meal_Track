@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { collection, serverTimestamp } from 'firebase/firestore';
 import { Plus } from 'lucide-react';
 import { db } from '../../firebase/config';
+import { offlineAddDoc } from '../../utils/offlineFirestore';
 import Button from '../ui/Button';
 
 const AddShoppingItem = ({ householdId, userId }) => {
@@ -15,7 +16,7 @@ const AddShoppingItem = ({ householdId, userId }) => {
     setIsSubmitting(true);
     try {
       const listRef = collection(db, 'households', householdId, 'shoppingList');
-      await addDoc(listRef, {
+      await offlineAddDoc(listRef, {
         name: itemName.trim(),
         completed: false,
         addedBy: userId,

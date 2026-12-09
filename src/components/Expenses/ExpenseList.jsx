@@ -21,8 +21,9 @@ import Select from '../ui/Select';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useAuth } from '../../context/AuthContext';
 import { getDisplayName } from '../../utils/displayName';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc } from '../../utils/offlineFirestore';
 import toast from 'react-hot-toast';
 
 const ExpenseList = ({ expenses, onExpenseClick }) => {
@@ -121,7 +122,7 @@ const ExpenseList = ({ expenses, onExpenseClick }) => {
     try {
       const updates = Array.from(selectedExpenses).map(expenseId => {
         const expenseRef = doc(db, 'households', household.id, 'expenses', expenseId);
-        return updateDoc(expenseRef, {
+        return offlineUpdateDoc(expenseRef, {
           status: action,
           approvedBy: currentUser.uid,
           approvedAt: new Date().toISOString()

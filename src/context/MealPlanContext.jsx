@@ -12,6 +12,13 @@ import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
 import { useHousehold } from './HouseholdContext';
 import toast from 'react-hot-toast';
+import {
+  offlineAddDoc,
+  offlineUpdateDoc,
+  offlineDeleteDoc,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const MealPlanContext = createContext();
 
@@ -40,10 +47,13 @@ export const MealPlanProvider = ({ children }) => {
     
     const unsubscribe = onSnapshot(
       mealsRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        reportSnapshotMetadata('meals', snapshot);
         const mealsData = snapshot.docs.map(doc => ({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
+          _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
         }));
         setMeals(mealsData);
         setLoading(false);
@@ -56,7 +66,10 @@ export const MealPlanProvider = ({ children }) => {
 
     setLoading(false);
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      clearSnapshotMetadata('meals');
+    };
   }, [household?.id]);
 
   const addMeal = async (mealData) => {
@@ -65,7 +78,7 @@ export const MealPlanProvider = ({ children }) => {
 
     try {
       const mealsRef = collection(db, 'households', household.id, 'meals');
-      await addDoc(mealsRef, {
+      await offlineAddDoc(mealsRef, {
         ...mealData,
         createdBy: currentUser.uid,
         createdAt: serverTimestamp(),
@@ -84,7 +97,7 @@ export const MealPlanProvider = ({ children }) => {
     
     try {
       const mealRef = doc(db, 'households', household.id, 'meals', mealId);
-      await updateDoc(mealRef, {
+      await offlineUpdateDoc(mealRef, {
         ...updates,
         updatedAt: serverTimestamp()
       });
@@ -101,7 +114,7 @@ export const MealPlanProvider = ({ children }) => {
 
     try {
       const mealRef = doc(db, 'households', household.id, 'meals', mealId);
-      await deleteDoc(mealRef);
+      await offlineDeleteDoc(mealRef);
       toast.success('Meal removed from plan');
     } catch (error) {
       console.error("Error deleting meal:", error);

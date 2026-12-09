@@ -1,7 +1,8 @@
 // Nickname setup modal component
 import React, { useState } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc } from '../../utils/offlineFirestore';
 import { motion } from 'framer-motion';
 import { User, Sparkles } from 'lucide-react';
 import Modal from './Modal';
@@ -35,14 +36,14 @@ const NicknameModal = ({ isOpen, onClose, currentUser, userProfile, household, o
     try {
       // Update user document
       const userRef = doc(db, 'users', currentUser.uid);
-      await updateDoc(userRef, {
+      await offlineUpdateDoc(userRef, {
         nickname: nickname.trim()
       });
 
       // Update member document in household
       if (household?.id) {
         const memberRef = doc(db, 'households', household.id, 'members', currentUser.uid);
-        await updateDoc(memberRef, {
+        await offlineUpdateDoc(memberRef, {
           nickname: nickname.trim()
         });
       }

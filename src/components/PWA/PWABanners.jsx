@@ -1,7 +1,7 @@
-// Non-intrusive PWA banners: offline indicator, update prompt, install card, and iOS guide modal
+// Non-intrusive PWA banners: offline & sync status pills, update prompt, install card, and iOS guide modal
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { WifiOff, RefreshCw, Download, X, Share, PlusSquare, Smartphone } from 'lucide-react';
+import { WifiOff, RefreshCw, Download, X, Share, PlusSquare, Smartphone, UploadCloud } from 'lucide-react';
 import { usePWA } from '../../context/PWAContext';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
@@ -9,6 +9,8 @@ import Modal from '../ui/Modal';
 const PWABanners = () => {
   const {
     isOnline,
+    pendingSyncCount,
+    isSyncing,
     needRefresh,
     updateApp,
     dismissUpdate,
@@ -22,24 +24,47 @@ const PWABanners = () => {
   } = usePWA();
 
   const showFloatingInstall = canInstall && !bannerDismissed && !needRefresh && hasNativeInstallPrompt;
+  const showSyncingPill = isOnline && (isSyncing || pendingSyncCount > 0);
 
   return (
     <>
-      {/* Offline Banner (top-center pill below navbar) */}
+      {/* Offline or Reconnect-Syncing Banner (top-center pill below navbar) */}
       <AnimatePresence>
-        {!isOnline && (
+        {!isOnline ? (
           <motion.div
+            key="offline-pill"
             initial={{ opacity: 0, y: -24 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -24 }}
-            className="fixed top-[calc(4.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
+            className="fixed top-[calc(4rem+env(safe-area-inset-top))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
           >
-            <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-amber-500 text-white text-xs sm:text-sm font-medium shadow-lg">
+            <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-amber-600 text-white text-xs sm:text-sm font-medium shadow-lg">
               <WifiOff size={15} className="shrink-0" />
-              <span className="truncate">Offline mode — showing cached data</span>
+              <span className="truncate">
+                {pendingSyncCount > 0
+                  ? `Offline — ${pendingSyncCount} change${pendingSyncCount > 1 ? 's' : ''} saved locally`
+                  : 'Offline mode — viewing cached data'}
+              </span>
             </div>
           </motion.div>
-        )}
+        ) : showSyncingPill ? (
+          <motion.div
+            key="syncing-pill"
+            initial={{ opacity: 0, y: -24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -24 }}
+            className="fixed top-[calc(4rem+env(safe-area-inset-top))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
+          >
+            <div className="flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs sm:text-sm font-medium shadow-lg">
+              <UploadCloud size={15} className="shrink-0 animate-pulse" />
+              <span className="truncate">
+                {pendingSyncCount > 0
+                  ? `Syncing ${pendingSyncCount} offline change${pendingSyncCount > 1 ? 's' : ''}...`
+                  : 'Syncing offline changes...'}
+              </span>
+            </div>
+          </motion.div>
+        ) : null}
       </AnimatePresence>
 
       {/* Update Available Prompt */}

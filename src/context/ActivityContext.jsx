@@ -12,6 +12,12 @@ import {
 import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
 import { useHousehold } from './HouseholdContext';
+import {
+  offlineAddDoc,
+  offlineDeleteDoc,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const ActivityContext = createContext();
 
@@ -46,35 +52,49 @@ export const ActivityProvider = ({ children }) => {
     const activitiesRef = collection(db, 'households', household.id, 'activities');
     const qActivities = query(activitiesRef, orderBy('timestamp', 'desc'), limit(100));
     
-    const unsubscribeActivities = onSnapshot(qActivities, (snapshot) => {
-      const activitiesData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setActivities(activitiesData);
-    }, (error) => {
-      console.error('Error fetching activities:', error);
-    });
+    const unsubscribeActivities = onSnapshot(
+      qActivities,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        reportSnapshotMetadata('activities', snapshot);
+        const activitiesData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        setActivities(activitiesData);
+      },
+      (error) => {
+        console.error('Error fetching activities:', error);
+      }
+    );
 
     // Listen to notices
     const noticesRef = collection(db, 'households', household.id, 'notices');
     const qNotices = query(noticesRef, orderBy('createdAt', 'desc'));
 
-    const unsubscribeNotices = onSnapshot(qNotices, (snapshot) => {
-      const noticesData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setNotices(noticesData);
-    }, (error) => {
-      console.error('Error fetching notices:', error);
-    });
+    const unsubscribeNotices = onSnapshot(
+      qNotices,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        reportSnapshotMetadata('notices', snapshot);
+        const noticesData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        }));
+        setNotices(noticesData);
+      },
+      (error) => {
+        console.error('Error fetching notices:', error);
+      }
+    );
 
     setLoading(false);
 
     return () => {
       unsubscribeActivities();
       unsubscribeNotices();
+      clearSnapshotMetadata('activities');
+      clearSnapshotMetadata('notices');
     };
   }, [household?.id]);
 
@@ -89,14 +109,18 @@ export const ActivityProvider = ({ children }) => {
     
     try {
       const activitiesRef = collection(db, 'households', household.id, 'activities');
-      await addDoc(activitiesRef, {
-        type,
-        description,
-        metadata,
-        actorUid: currentUser.uid,
-        actorName: currentUser.displayName || 'Someone',
-        timestamp: new Date().toISOString()
-      });
+      await offlineAddDoc(
+        activitiesRef,
+        {
+          type,
+          description,
+          metadata,
+          actorUid: currentUser.uid,
+          actorName: currentUser.displayName || 'Someone',
+          timestamp: new Date().toISOString()
+        },
+        { quiet: true }
+      );
     } catch (error) {
       console.error('Failed to log activity:', error);
     }
@@ -112,7 +136,7 @@ export const ActivityProvider = ({ children }) => {
 
     try {
       const noticesRef = collection(db, 'households', household.id, 'notices');
-      await addDoc(noticesRef, {
+      await offlineAddDoc(noticesRef, {
         title,
         content,
         authorUid: currentUser.uid,
@@ -134,7 +158,7 @@ export const ActivityProvider = ({ children }) => {
 
     try {
       const noticeRef = doc(db, 'households', household.id, 'notices', noticeId);
-      await deleteDoc(noticeRef);
+      await offlineDeleteDoc(noticeRef);
     } catch (error) {
       console.error('Failed to remove notice:', error);
       throw error;

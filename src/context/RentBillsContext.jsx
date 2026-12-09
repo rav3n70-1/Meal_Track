@@ -16,6 +16,14 @@ import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
 import { useHousehold } from './HouseholdContext';
 import { sendBillCreationWhatsApp, sendPaymentReceivedWhatsApp } from '../utils/whatsappService';
+import {
+  offlineAddDoc,
+  offlineSetDoc,
+  offlineUpdateDoc,
+  offlineDeleteDoc,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const RentBillsContext = createContext();
 
@@ -55,7 +63,7 @@ export const RentBillsProvider = ({ children }) => {
 
     try {
       const memberRef = doc(db, 'households', household.id, 'rentBillMembers', memberData.uid);
-      await setDoc(memberRef, {
+      await offlineSetDoc(memberRef, {
         uid: memberData.uid,
         email: memberData.email,
         name: memberData.name || memberData.email.split('@')[0],
@@ -81,7 +89,7 @@ export const RentBillsProvider = ({ children }) => {
 
     try {
       const memberRef = doc(db, 'households', household.id, 'rentBillMembers', memberId);
-      await updateDoc(memberRef, {
+      await offlineUpdateDoc(memberRef, {
         ...updates,
         updatedAt: serverTimestamp()
       });
@@ -98,7 +106,7 @@ export const RentBillsProvider = ({ children }) => {
 
     try {
       const memberRef = doc(db, 'households', household.id, 'rentBillMembers', memberId);
-      await deleteDoc(memberRef);
+      await offlineDeleteDoc(memberRef);
     } catch (error) {
       throw error;
     }
@@ -112,7 +120,7 @@ export const RentBillsProvider = ({ children }) => {
 
     try {
       const billsRef = collection(db, 'households', household.id, 'rentBills');
-      const billDocRef = await addDoc(billsRef, {
+      const billDocRef = await offlineAddDoc(billsRef, {
         ...billData,
         householdId: household.id,
         createdBy: currentUser.uid,
@@ -199,7 +207,7 @@ export const RentBillsProvider = ({ children }) => {
       }
 
       const billRef = doc(db, 'households', household.id, 'rentBills', billId);
-      await updateDoc(billRef, {
+      await offlineUpdateDoc(billRef, {
         ...updates,
         totalAmount: newTotalAmount,
         memberCategoryPayments: mergedPayments,
@@ -220,7 +228,7 @@ export const RentBillsProvider = ({ children }) => {
 
     try {
       const billRef = doc(db, 'households', household.id, 'rentBills', billId);
-      await deleteDoc(billRef);
+      await offlineDeleteDoc(billRef);
     } catch (error) {
       throw error;
     }
@@ -309,7 +317,7 @@ export const RentBillsProvider = ({ children }) => {
       }
 
       const billRef = doc(db, 'households', household.id, 'rentBills', billId);
-      await updateDoc(billRef, updateData);
+      await offlineUpdateDoc(billRef, updateData);
     } catch (error) {
       throw error;
     }
@@ -363,7 +371,9 @@ export const RentBillsProvider = ({ children }) => {
     const membersRef = collection(db, 'households', householdId, 'rentBillMembers');
     const unsubscribeMembers = onSnapshot(
       membersRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        reportSnapshotMetadata('rentBillMembers', snapshot);
         const membersData = snapshot.docs.map(doc => ({
           id: doc.id,
           ...doc.data()
@@ -371,7 +381,7 @@ export const RentBillsProvider = ({ children }) => {
         setRentBillMembers(membersData);
       },
       (error) => {
-        setRentBillMembers([]);
+        console.error('Error listening to rentBillMembers:', error);
       }
     );
 
@@ -379,10 +389,13 @@ export const RentBillsProvider = ({ children }) => {
     const billsRef = collection(db, 'households', householdId, 'rentBills');
     const unsubscribeBills = onSnapshot(
       billsRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        reportSnapshotMetadata('rentBills', snapshot);
         const billsData = snapshot.docs.map(doc => ({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
+          _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
         }));
         // Sort newest created first, fallback to latest dueDate
         const toMillis = (val) => {
@@ -400,7 +413,7 @@ export const RentBillsProvider = ({ children }) => {
         setRentBills(billsData);
       },
       (error) => {
-        setRentBills([]);
+        console.error('Error listening to rentBills:', error);
       }
     );
 
@@ -409,8 +422,10 @@ export const RentBillsProvider = ({ children }) => {
     return () => {
       unsubscribeMembers();
       unsubscribeBills();
+      clearSnapshotMetadata('rentBillMembers');
+      clearSnapshotMetadata('rentBills');
     };
-  }, [household]);
+  }, [household?.id]);
 
   const value = {
     rentBillMembers,

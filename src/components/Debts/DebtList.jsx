@@ -1,8 +1,9 @@
 // Paginated debt ledger component with direction tabs, details, and settlement actions
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { doc, deleteDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineDeleteDoc } from '../../utils/offlineFirestore';
 import {
   ArrowRight,
   CheckCircle,
@@ -124,7 +125,7 @@ const DebtList = ({ debts = [], onSendWhatsApp }) => {
     }
 
     try {
-      await deleteDoc(doc(db, 'households', household.id, 'debts', debt.id));
+      await offlineDeleteDoc(doc(db, 'households', household.id, 'debts', debt.id));
       toast.success('Debt deleted successfully');
     } catch {
       toast.error('Failed to delete debt');

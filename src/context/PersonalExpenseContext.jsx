@@ -12,6 +12,13 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
+import {
+  offlineAddDoc,
+  offlineUpdateDoc,
+  offlineDeleteDoc,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const PersonalExpenseContext = createContext();
 
@@ -43,10 +50,12 @@ export const PersonalExpenseProvider = ({ children }) => {
       where('userId', '==', currentUser.uid)
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+      reportSnapshotMetadata('personalExpenses', snapshot);
       const expensesData = snapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
+        _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
       }));
       
       // Sort in memory to avoid requiring a composite index in Firestore
@@ -59,8 +68,11 @@ export const PersonalExpenseProvider = ({ children }) => {
       setLoading(false);
     });
 
-    return () => unsubscribe();
-  }, [currentUser]);
+    return () => {
+      unsubscribe();
+      clearSnapshotMetadata('personalExpenses');
+    };
+  }, [currentUser?.uid]);
 
   // Add personal expense
   const addPersonalExpense = async (expenseData) => {
@@ -68,7 +80,7 @@ export const PersonalExpenseProvider = ({ children }) => {
 
     try {
       const expensesRef = collection(db, 'personalExpenses');
-      await addDoc(expensesRef, {
+      await offlineAddDoc(expensesRef, {
         ...expenseData,
         userId: currentUser.uid,
         createdAt: new Date().toISOString()
@@ -84,7 +96,7 @@ export const PersonalExpenseProvider = ({ children }) => {
 
     try {
       const expenseRef = doc(db, 'personalExpenses', expenseId);
-      await updateDoc(expenseRef, {
+      await offlineUpdateDoc(expenseRef, {
         ...updates,
         updatedAt: new Date().toISOString()
       });
@@ -99,7 +111,7 @@ export const PersonalExpenseProvider = ({ children }) => {
 
     try {
       const expenseRef = doc(db, 'personalExpenses', expenseId);
-      await deleteDoc(expenseRef);
+      await offlineDeleteDoc(expenseRef);
     } catch (error) {
       throw error;
     }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineAddDoc, offlineUpdateDoc } from '../../utils/offlineFirestore';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useActivity } from '../../context/ActivityContext';
@@ -73,7 +74,7 @@ const RecurringExpenseForm = ({ expense = null, onSuccess, onCancel }) => {
       if (expense) {
         // Update existing
         const expenseRef = doc(db, 'households', household.id, 'recurringExpenses', expense.id);
-        await updateDoc(expenseRef, {
+        await offlineUpdateDoc(expenseRef, {
           ...expenseData,
           updatedAt: new Date().toISOString(),
           updatedBy: currentUser.uid
@@ -87,7 +88,7 @@ const RecurringExpenseForm = ({ expense = null, onSuccess, onCancel }) => {
       } else {
         // Create new
         const expensesRef = collection(db, 'households', household.id, 'recurringExpenses');
-        await addDoc(expensesRef, {
+        await offlineAddDoc(expensesRef, {
           ...expenseData,
           createdAt: new Date().toISOString(),
           createdBy: currentUser.uid

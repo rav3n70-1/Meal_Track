@@ -1,4 +1,4 @@
-// Firebase configuration and initialization
+// Firebase configuration and initialization with offline multi-tab persistence
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import {
@@ -6,6 +6,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  waitForPendingWrites,
 } from 'firebase/firestore';
 
 // Firebase configuration (from environment variables)
@@ -31,17 +32,27 @@ setPersistence(auth, browserLocalPersistence)
 
 // Initialize Firestore with multi-tab persistent local cache for offline PWA support
 let firestoreInstance;
+let offlinePersistenceEnabled = false;
 try {
   firestoreInstance = initializeFirestore(app, {
     localCache: persistentLocalCache({
       tabManager: persistentMultipleTabManager(),
     }),
   });
+  offlinePersistenceEnabled = true;
 } catch (error) {
   // Fallback if Firestore was already initialized (HMR) or IndexedDB is unavailable
   firestoreInstance = getFirestore(app);
+  // In HMR reload the already-initialized instance still has persistence if IndexedDB exists
+  offlinePersistenceEnabled =
+    typeof indexedDB !== 'undefined' &&
+    String(error?.message || '').toLowerCase().includes('already been called');
 }
+
 export const db = firestoreInstance;
+export const isOfflinePersistenceEnabled = offlinePersistenceEnabled;
+
+export const waitForFirestoreSync = () => waitForPendingWrites(db);
 
 // Configure Google Auth Provider
 export const googleProvider = new GoogleAuthProvider();

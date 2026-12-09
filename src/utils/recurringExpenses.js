@@ -49,6 +49,7 @@ export const calculateNextDueDate = (currentDateStr, frequency) => {
  */
 export const processDueRecurringExpenses = async (householdId, currentUser) => {
   if (!householdId || !currentUser) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const todayDate = new Date(todayStr);

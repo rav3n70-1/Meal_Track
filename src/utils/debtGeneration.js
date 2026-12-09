@@ -1,6 +1,7 @@
 // Firestore sync & atomic pairwise settlement operations for debts
 import { collection, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { offlineCommitBatch } from './offlineFirestore';
 import { getDebtAmounts, round2 } from './calculations';
 import {
   getCanonicalPair,
@@ -40,7 +41,7 @@ export const updateAutomaticDebts = async (householdId, expenses, members, exist
       batch.delete(doc(debtsRef, docId));
     });
 
-    await batch.commit();
+    await offlineCommitBatch(batch, { quiet: true });
   } catch (error) {
     console.error('Error syncing automatic debts:', error);
     throw error;
@@ -106,7 +107,7 @@ export const offsetMutualDebts = async (householdId, debts, uid1, uid2, actorUid
   applyReductionToDirection(batch, debtsRef, summary.debts1to2, summary.overlap, actorUid, 'Mutual debt offset');
   applyReductionToDirection(batch, debtsRef, summary.debts2to1, summary.overlap, actorUid, 'Mutual debt offset');
 
-  await batch.commit();
+  await offlineCommitBatch(batch);
   return summary.overlap;
 };
 
@@ -136,6 +137,6 @@ export const settleNetPairwiseDebts = async (
     applyReductionToDirection(batch, debtsRef, summary.debts2to1, summary.owe2to1, actorUid, notes);
   }
 
-  await batch.commit();
+  await offlineCommitBatch(batch);
   return summary;
 };

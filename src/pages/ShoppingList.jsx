@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, doc, writeBatch } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShoppingCart, CheckCircle, Circle, Trash2, Loader2, ListTodo, Receipt, Package, Download } from 'lucide-react';
 import { db } from '../firebase/config';
+import { offlineCommitBatch, reportSnapshotMetadata, clearSnapshotMetadata } from '../utils/offlineFirestore';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { usePantry } from '../context/PantryContext';
@@ -37,10 +38,12 @@ const ShoppingList = () => {
     const listRef = collection(db, 'households', household.id, 'shoppingList');
     const q = query(listRef, orderBy('createdAt', 'desc'));
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
+      reportSnapshotMetadata('shoppingList', snapshot);
       const listData = snapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
+        _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
       }));
       setItems(listData);
       setLoading(false);
@@ -49,7 +52,10 @@ const ShoppingList = () => {
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      clearSnapshotMetadata('shoppingList');
+    };
   }, [household?.id]);
 
   const deleteCompletedItemsFromDb = async () => {
@@ -62,7 +68,7 @@ const ShoppingList = () => {
         const itemRef = doc(db, 'households', household.id, 'shoppingList', item.id);
         batch.delete(itemRef);
       });
-      await batch.commit();
+      await offlineCommitBatch(batch);
     } catch (error) {
       console.error('Error deleting completed items:', error);
     }

@@ -18,6 +18,8 @@ import {
   WifiOff,
   Moon,
   Sun,
+  Database,
+  UploadCloud,
 } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Card, { CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
@@ -37,6 +39,11 @@ const Settings = () => {
   const {
     isInstalled,
     isOnline,
+    isOfflinePersistenceEnabled,
+    pendingSyncCount,
+    isSyncing,
+    lastSyncedAt,
+    syncNow,
     canInstall,
     promptInstall,
     needRefresh,
@@ -162,10 +169,10 @@ const Settings = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Smartphone size={24} />
-              Mobile App (PWA)
+              Mobile App & Offline Sync
             </CardTitle>
             <CardDescription>
-              Install MealTracker on your phone for full-screen access and offline support
+              Install MealTracker on your phone and keep working seamlessly even without internet
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -178,6 +185,40 @@ const Settings = () => {
                 {isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
                 {isOnline ? 'Online' : 'Offline Mode'}
               </Badge>
+              <Badge variant={isOfflinePersistenceEnabled ? 'success' : 'warning'}>
+                <Database size={12} />
+                {isOfflinePersistenceEnabled ? 'Offline Cache Active' : 'Cache Limited'}
+              </Badge>
+              {pendingSyncCount > 0 && (
+                <Badge variant="warning">
+                  <UploadCloud size={12} />
+                  {pendingSyncCount} Pending Sync
+                </Badge>
+              )}
+            </div>
+
+            <div className="p-3 rounded-lg bg-accent/50 border border-border text-xs sm:text-sm space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Pending Offline Changes:</span>
+                <span className="font-semibold">
+                  {pendingSyncCount === 0
+                    ? 'All synced'
+                    : `${pendingSyncCount} waiting to sync`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Last Synced:</span>
+                <span className="font-medium">
+                  {lastSyncedAt
+                    ? new Date(lastSyncedAt).toLocaleString()
+                    : isOnline
+                    ? 'Active'
+                    : 'Using local cache'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground pt-1">
+                Expenses, debts, bills, shopping list, meal plans, and pantry edits made offline are stored on your device and sync automatically when internet returns.
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -190,6 +231,22 @@ const Settings = () => {
                   Install App
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!isOnline || isSyncing}
+                onClick={async () => {
+                  const ok = await syncNow();
+                  if (ok) {
+                    toast.success('All data is synced with the cloud');
+                  } else {
+                    toast.error('Unable to sync while offline');
+                  }
+                }}
+                icon={<UploadCloud size={16} className={isSyncing ? 'animate-pulse' : ''} />}
+              >
+                {isSyncing ? 'Syncing...' : 'Sync Now'}
+              </Button>
               {needRefresh ? (
                 <Button
                   size="sm"

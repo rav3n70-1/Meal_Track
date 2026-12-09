@@ -1,7 +1,8 @@
 // Form component for recording payments towards a debt
 import React, { useState } from 'react';
-import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { doc, arrayUnion } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc } from '../../utils/offlineFirestore';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useActivity } from '../../context/ActivityContext';
@@ -111,7 +112,7 @@ const DebtPaymentForm = ({ debt, onSuccess, onCancel }) => {
         updateData.remainingAmount = 0;
       }
 
-      await updateDoc(debtRef, updateData);
+      await offlineUpdateDoc(debtRef, updateData);
 
       await logActivity(
         'debt_payment',

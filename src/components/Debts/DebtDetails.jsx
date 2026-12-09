@@ -1,7 +1,8 @@
 // Component to show detailed debt information, calculation breakdown, and payment history (with manager undo)
 import React, { useState } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc } from '../../utils/offlineFirestore';
 import {
   Calendar,
   User,
@@ -96,7 +97,7 @@ const DebtDetails = ({ debt, isOpen, onClose, expenses = [] }) => {
       const debtRef = doc(db, 'households', household.id, 'debts', debt.id);
 
       if (debt.type === 'auto') {
-        await updateDoc(debtRef, {
+        await offlineUpdateDoc(debtRef, {
           payments: updatedPayments,
           updatedAt: new Date().toISOString(),
         });
@@ -106,7 +107,7 @@ const DebtDetails = ({ debt, isOpen, onClose, expenses = [] }) => {
           updatedPayments.reduce((s, p) => s + (parseFloat(p?.amount) || 0), 0)
         );
         const newRemaining = Math.max(0, round2(original - newPaid));
-        await updateDoc(debtRef, {
+        await offlineUpdateDoc(debtRef, {
           payments: updatedPayments,
           remainingAmount: newRemaining,
           status: newRemaining > 0.01 ? 'approved' : 'paid',

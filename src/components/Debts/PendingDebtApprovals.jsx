@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, CheckCircle, XCircle, Calendar, ArrowRight, Trash2 } from 'lucide-react';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc, offlineDeleteDoc } from '../../utils/offlineFirestore';
 import Card, { CardHeader, CardTitle, CardContent } from '../ui/Card';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
@@ -55,7 +56,7 @@ const PendingDebtApprovals = ({ debts = [] }) => {
     setLoading(true);
     try {
       const debtRef = doc(db, 'households', household.id, 'debts', debt.id);
-      await updateDoc(debtRef, {
+      await offlineUpdateDoc(debtRef, {
         status: 'approved',
         approvedBy: currentUser.uid,
         approvedAt: new Date().toISOString(),
@@ -88,7 +89,7 @@ const PendingDebtApprovals = ({ debts = [] }) => {
     setLoading(true);
     try {
       const debtRef = doc(db, 'households', household.id, 'debts', debt.id);
-      await updateDoc(debtRef, {
+      await offlineUpdateDoc(debtRef, {
         status: 'rejected',
         approvedBy: currentUser.uid,
         approvedAt: new Date().toISOString(),
@@ -116,7 +117,7 @@ const PendingDebtApprovals = ({ debts = [] }) => {
 
     setLoading(true);
     try {
-      await deleteDoc(doc(db, 'households', household.id, 'debts', debt.id));
+      await offlineDeleteDoc(doc(db, 'households', household.id, 'debts', debt.id));
       toast.success('Pending debt request cancelled');
       setShowDetailsModal(false);
       setSelectedDebt(null);

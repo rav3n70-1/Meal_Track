@@ -1,11 +1,12 @@
 // Navigation bar component (controlled sidebar state, mobile-compact, safe-area aware)
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Menu, X, Moon, Sun, LogOut, ListTodo } from 'lucide-react';
+import { Menu, X, Moon, Sun, LogOut, ListTodo, WifiOff, UploadCloud } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { usePWA } from '../../context/PWAContext';
 import Button from '../ui/Button';
 import HouseholdSwitcher from './HouseholdSwitcher';
 
@@ -13,6 +14,7 @@ const Navbar = ({ isMenuOpen = false, onMenuToggle }) => {
   const { currentUser, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { t } = useLanguage();
+  const { isOnline, pendingSyncCount, isSyncing } = usePWA();
   const location = useLocation();
 
   const handleSignOut = async () => {
@@ -61,6 +63,32 @@ const Navbar = ({ isMenuOpen = false, onMenuToggle }) => {
 
           {/* Right Side Actions */}
           <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+            {/* Compact Sync / Offline Status Indicator */}
+            {(!isOnline || pendingSyncCount > 0 || isSyncing) && (
+              <Link
+                to="/settings"
+                title={
+                  !isOnline
+                    ? pendingSyncCount > 0
+                      ? `Offline (${pendingSyncCount} pending sync)`
+                      : 'Offline mode'
+                    : `Syncing ${pendingSyncCount} change(s)...`
+                }
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
+                  !isOnline
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {!isOnline ? (
+                  <WifiOff size={14} className="shrink-0" />
+                ) : (
+                  <UploadCloud size={14} className="shrink-0 animate-pulse" />
+                )}
+                {pendingSyncCount > 0 && <span>{pendingSyncCount}</span>}
+              </Link>
+            )}
+
             {/* Shopping List Quick Link */}
             <Link
               to="/shopping-list"

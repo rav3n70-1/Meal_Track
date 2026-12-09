@@ -13,6 +13,14 @@ import { db } from '../firebase/config';
 import { useAuth } from './AuthContext';
 import { useHousehold } from './HouseholdContext';
 import toast from 'react-hot-toast';
+import {
+  offlineAddDoc,
+  offlineUpdateDoc,
+  offlineDeleteDoc,
+  offlineCommitBatch,
+  reportSnapshotMetadata,
+  clearSnapshotMetadata,
+} from '../utils/offlineFirestore';
 
 const PantryContext = createContext();
 
@@ -41,10 +49,13 @@ export const PantryProvider = ({ children }) => {
     
     const unsubscribe = onSnapshot(
       pantryRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        reportSnapshotMetadata('pantry', snapshot);
         const itemsData = snapshot.docs.map(doc => ({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
+          _hasPendingWrites: !!doc.metadata?.hasPendingWrites,
         }));
         setPantryItems(itemsData);
         setLoading(false);
@@ -57,7 +68,10 @@ export const PantryProvider = ({ children }) => {
 
     setLoading(false);
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      clearSnapshotMetadata('pantry');
+    };
   }, [household?.id]);
 
   const addPantryItem = async (itemData) => {
@@ -72,7 +86,7 @@ export const PantryProvider = ({ children }) => {
         if (cleanedData[key] === undefined) delete cleanedData[key];
       });
 
-      await addDoc(pantryRef, {
+      await offlineAddDoc(pantryRef, {
         ...cleanedData,
         quantity: Number(cleanedData.quantity) || 1,
         minQuantity: Number(cleanedData.minQuantity) || 0,
@@ -107,7 +121,7 @@ export const PantryProvider = ({ children }) => {
         cleanedUpdates.minQuantity = Number(cleanedUpdates.minQuantity) || 0;
       }
 
-      await updateDoc(itemRef, {
+      await offlineUpdateDoc(itemRef, {
         ...cleanedUpdates,
         updatedAt: serverTimestamp()
       });
@@ -125,7 +139,7 @@ export const PantryProvider = ({ children }) => {
 
     try {
       const itemRef = doc(db, 'households', household.id, 'pantry', itemId);
-      await deleteDoc(itemRef);
+      await offlineDeleteDoc(itemRef);
       toast.success('Pantry item removed');
     } catch (error) {
       console.error("Error deleting pantry item:", error);
@@ -156,7 +170,7 @@ export const PantryProvider = ({ children }) => {
         });
       });
 
-      await batch.commit();
+      await offlineCommitBatch(batch);
       toast.success(`Added ${items.length} item(s) to Pantry`);
     } catch (error) {
       console.error("Error adding items from shopping list:", error);
@@ -171,7 +185,7 @@ export const PantryProvider = ({ children }) => {
 
     try {
       const shoppingRef = collection(db, 'households', household.id, 'shoppingList');
-      await addDoc(shoppingRef, {
+      await offlineAddDoc(shoppingRef, {
         name: `${pantryItem.name} (${pantryItem.quantity} ${pantryItem.unit || ''})`,
         completed: false,
         createdBy: currentUser.uid,

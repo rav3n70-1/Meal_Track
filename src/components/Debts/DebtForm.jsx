@@ -1,7 +1,8 @@
 // Form component for adding/editing manual debt records
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineAddDoc, offlineUpdateDoc } from '../../utils/offlineFirestore';
 import { useAuth } from '../../context/AuthContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useActivity } from '../../context/ActivityContext';
@@ -114,7 +115,7 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
             ? 'approved'
             : debt.status;
 
-        await updateDoc(debtRef, {
+        await offlineUpdateDoc(debtRef, {
           debtor: formData.debtor,
           creditor: formData.creditor,
           amount: finalAmount,
@@ -140,7 +141,7 @@ const DebtForm = ({ debt, onSuccess, onCancel }) => {
         const debtsRef = collection(db, 'households', household.id, 'debts');
         const initialStatus = isManager ? 'approved' : 'pending';
 
-        const docRef = await addDoc(debtsRef, {
+        const docRef = await offlineAddDoc(debtsRef, {
           debtor: formData.debtor,
           creditor: formData.creditor,
           amount: finalAmount,

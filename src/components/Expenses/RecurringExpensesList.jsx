@@ -6,8 +6,9 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import { getDisplayName } from '../../utils/displayName';
 import { useHousehold } from '../../context/HouseholdContext';
-import { deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { offlineUpdateDoc, offlineDeleteDoc } from '../../utils/offlineFirestore';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { useActivity } from '../../context/ActivityContext';
@@ -26,7 +27,7 @@ const RecurringExpensesList = ({ recurringExpenses = [], onEdit }) => {
   const handleDelete = async (expense) => {
     if (window.confirm(`Are you sure you want to delete the recurring expense "${expense.name}"?`)) {
       try {
-        await deleteDoc(doc(db, 'households', household.id, 'recurringExpenses', expense.id));
+        await offlineDeleteDoc(doc(db, 'households', household.id, 'recurringExpenses', expense.id));
         toast.success('Recurring expense deleted successfully');
         await logActivity(
           'recurring_deleted',
@@ -42,7 +43,7 @@ const RecurringExpensesList = ({ recurringExpenses = [], onEdit }) => {
     try {
       const newStatus = expense.status === 'active' ? 'paused' : 'active';
       const expenseRef = doc(db, 'households', household.id, 'recurringExpenses', expense.id);
-      await updateDoc(expenseRef, {
+      await offlineUpdateDoc(expenseRef, {
         status: newStatus,
         updatedAt: new Date().toISOString()
       });

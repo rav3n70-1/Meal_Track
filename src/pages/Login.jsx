@@ -1,14 +1,16 @@
 // Login Page Component
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { LogIn, Utensils, Users, TrendingUp, Smartphone } from 'lucide-react';
+import { LogIn, Utensils, Users, TrendingUp, Smartphone, WifiOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePWA } from '../context/PWAContext';
 import Button from '../components/ui/Button';
 import Card, { CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import toast from 'react-hot-toast';
 
 const Login = () => {
   const { signInWithGoogle } = useAuth();
+  const { isOnline } = usePWA();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleGoogleSignIn = async () => {
@@ -35,6 +37,8 @@ const Login = () => {
       // User-friendly error messages
       if (error.message === 'Sign-in cancelled') {
         toast.error('Sign-in was cancelled');
+      } else if (error.message.includes('offline')) {
+        toast.error(error.message);
       } else if (error.message.includes('popup')) {
         toast.error('Please enable pop-ups for this site');
       } else {
@@ -124,15 +128,22 @@ const Login = () => {
             </CardHeader>
             
             <CardContent className="space-y-6">
+              {!isOnline && (
+                <div className="flex items-center gap-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-sm">
+                  <WifiOff size={18} className="shrink-0" />
+                  <span>You&apos;re offline. Connect to the internet once to sign in — after that the app works offline.</span>
+                </div>
+              )}
+
               {/* Google Sign In Button */}
               <Button
                 onClick={handleGoogleSignIn}
-                disabled={isLoading}
+                disabled={isLoading || !isOnline}
                 className="w-full h-14 text-lg"
                 size="lg"
                 icon={<LogIn size={24} />}
               >
-                {isLoading ? 'Signing in...' : 'Sign in with Google'}
+                {!isOnline ? 'Offline — Connect to Sign In' : isLoading ? 'Signing in...' : 'Sign in with Google'}
               </Button>
 
               {/* Divider */}
