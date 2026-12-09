@@ -8,6 +8,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { usePWA } from '../../context/PWAContext';
 import Button from '../ui/Button';
+import BrandLogo from '../ui/BrandLogo';
 import HouseholdSwitcher from './HouseholdSwitcher';
 
 const Navbar = ({ isMenuOpen = false, onMenuToggle }) => {
@@ -45,19 +46,12 @@ const Navbar = ({ isMenuOpen = false, onMenuToggle }) => {
               {isMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
 
-            <Link to="/dashboard" className="flex items-center gap-2 min-w-0">
-              <motion.div
-                className="flex items-center gap-2"
-                whileHover={{ scale: 1.02 }}
-                transition={{ type: 'spring', stiffness: 400 }}
-              >
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                  <span className="text-lg sm:text-xl font-bold leading-none">৳</span>
-                </div>
-                <h1 className="text-base sm:text-lg font-bold truncate hidden sm:block">
-                  Meal Tracker
-                </h1>
-              </motion.div>
+            <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 group">
+              <BrandLogo variant="navbar" size="sm" />
+              <span className="text-base sm:text-lg font-extrabold tracking-tight truncate hidden sm:inline-flex items-center">
+                <span>Meal</span>
+                <span className="text-primary">Tracker</span>
+              </span>
             </Link>
           </div>
 

@@ -9,6 +9,7 @@ import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Card, { CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import Loading from '../components/ui/Loading';
+import BrandLogo from '../components/ui/BrandLogo';
 import NicknameModal from '../components/ui/NicknameModal';
 import toast from 'react-hot-toast';
 
@@ -77,7 +78,7 @@ const Setup = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -86,6 +87,10 @@ const Setup = () => {
         {!mode ? (
           <div className="space-y-4">
             <div className="text-center mb-8">
+              <div className="inline-flex mb-4 relative">
+                <div className="absolute -inset-2 bg-primary/20 blur-xl rounded-full pointer-events-none" />
+                <BrandLogo variant="hero" size="md" />
+              </div>
               <h1 className="text-3xl font-bold mb-2">Let's Get Started</h1>
               <p className="text-muted-foreground">
                 Create a new household or join an existing one

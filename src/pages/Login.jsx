@@ -5,6 +5,7 @@ import { LogIn, Utensils, Users, TrendingUp, Smartphone, WifiOff } from 'lucide-
 import { useAuth } from '../context/AuthContext';
 import { usePWA } from '../context/PWAContext';
 import Button from '../components/ui/Button';
+import BrandLogo from '../components/ui/BrandLogo';
 import Card, { CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import toast from 'react-hot-toast';
 
@@ -60,18 +61,15 @@ const Login = () => {
           className="text-center lg:text-left order-2 lg:order-1"
         >
           {/* Logo */}
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: 'spring', stiffness: 200 }}
-            className="hidden lg:inline-flex items-center justify-center w-24 h-24 bg-primary text-primary-foreground rounded-3xl mb-6 shadow-2xl"
-          >
-            <span className="text-6xl font-bold">৳</span>
-          </motion.div>
+          <div className="hidden lg:inline-flex mb-6 relative">
+            <div className="absolute -inset-3 bg-primary/25 blur-2xl rounded-full pointer-events-none" />
+            <BrandLogo variant="hero" size="xl" />
+          </div>
 
           {/* Title */}
-          <h1 className="hidden lg:block text-5xl font-bold mb-4 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-            Meal Tracker
+          <h1 className="hidden lg:block text-5xl font-extrabold tracking-tight mb-4">
+            <span>Meal</span>
+            <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent">Tracker</span>
           </h1>
           <p className="text-base sm:text-xl text-muted-foreground mb-6 sm:mb-8">
             The smart way to track and manage shared meal expenses with your household
@@ -111,11 +109,13 @@ const Login = () => {
         >
           {/* Compact Mobile Brand Header */}
           <div className="lg:hidden text-center mb-5">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-2xl mb-3 shadow-lg">
-              <span className="text-4xl font-bold">৳</span>
+            <div className="inline-flex mb-3 relative">
+              <div className="absolute -inset-2 bg-primary/20 blur-xl rounded-full pointer-events-none" />
+              <BrandLogo variant="hero" size="lg" />
             </div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-primary/70 bg-clip-text text-transparent">
-              Meal Tracker
+            <h1 className="text-3xl font-extrabold tracking-tight">
+              <span>Meal</span>
+              <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent">Tracker</span>
             </h1>
           </div>
 

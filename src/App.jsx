@@ -21,6 +21,7 @@ import { PantryProvider } from './context/PantryContext';
 import AuthHandler from './components/AuthHandler';
 import { AppLayoutShell } from './components/Layout/Layout';
 import PWABanners from './components/PWA/PWABanners';
+import Loading from './components/ui/Loading';
 
 // Pages
 import Login from './pages/Login';
@@ -41,11 +42,8 @@ import Pantry from './pages/Pantry';
 
 // Loading Component
 const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center bg-background">
-    <div className="text-center">
-      <div className="w-16 h-16 border-4 border-primary/30 border-t-primary rounded-full animate-spin mx-auto mb-4"></div>
-      <p className="text-muted-foreground">Loading...</p>
-    </div>
+  <div className="min-h-[100dvh] flex items-center justify-center bg-background">
+    <Loading size="lg" text="Loading..." />
   </div>
 );
 

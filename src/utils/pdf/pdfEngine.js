@@ -59,25 +59,65 @@ export const createPdfContext = ({
 };
 
 /**
- * Draw crisp geometric brand icon (house + ledger lines) in vector primitives.
+ * Draw crisp geometric brand icon (amber Taka coin rising from ceramic meal bowl) in vector primitives.
  */
 export const drawBrandMark = (doc, x, y, size = 10) => {
-  doc.setFillColor(...COLORS.brandAccent);
-  doc.roundedRect(x, y, size, size, 2.2, 2.2, 'F');
-
-  // Subtle roof chevron & ledger bars inside mark
-  doc.setDrawColor(...COLORS.white);
-  doc.setLineWidth(0.65);
   const cx = x + size / 2;
-  const roofTopY = y + size * 0.24;
-  const roofEaveY = y + size * 0.48;
-  doc.line(x + size * 0.22, roofEaveY, cx, roofTopY);
-  doc.line(cx, roofTopY, x + size * 0.78, roofEaveY);
 
-  // Two crisp ledger lines beneath the roof
-  doc.setLineWidth(0.6);
-  doc.line(x + size * 0.28, y + size * 0.62, x + size * 0.72, y + size * 0.62);
-  doc.line(x + size * 0.28, y + size * 0.76, x + size * 0.60, y + size * 0.76);
+  // Emerald squircle tile
+  doc.setFillColor(...COLORS.brandAccent);
+  doc.roundedRect(x, y, size, size, size * 0.22, size * 0.22, 'F');
+
+  // Subtle dual steam accents flanking the coin
+  doc.setDrawColor(...COLORS.white);
+  doc.setLineWidth(Math.max(0.35, size * 0.045));
+  doc.line(x + size * 0.28, y + size * 0.27, x + size * 0.30, y + size * 0.40);
+  doc.line(x + size * 0.72, y + size * 0.27, x + size * 0.70, y + size * 0.40);
+
+  // Rising warm amber-gold coin behind the bowl rim
+  doc.setFillColor(245, 158, 11);
+  doc.circle(cx, y + size * 0.37, size * 0.17, 'F');
+  doc.setDrawColor(253, 230, 138);
+  doc.setLineWidth(Math.max(0.2, size * 0.025));
+  doc.circle(cx, y + size * 0.37, size * 0.135, 'S');
+
+  // Crisp deep-emerald Taka glyph lines inside coin
+  doc.setDrawColor(6, 78, 59);
+  doc.setLineWidth(Math.max(0.3, size * 0.04));
+  doc.line(cx - size * 0.07, y + size * 0.35, cx + size * 0.07, y + size * 0.35);
+  doc.line(cx - size * 0.015, y + size * 0.28, cx - size * 0.015, y + size * 0.44);
+
+  // Sculpted white ceramic bowl foreground
+  doc.setFillColor(...COLORS.white);
+  doc.roundedRect(
+    x + size * 0.23,
+    y + size * 0.50,
+    size * 0.54,
+    size * 0.26,
+    size * 0.13,
+    size * 0.13,
+    'F'
+  );
+  // Bowl rim bar overlapping top edge
+  doc.roundedRect(
+    x + size * 0.18,
+    y + size * 0.49,
+    size * 0.64,
+    size * 0.075,
+    size * 0.035,
+    size * 0.035,
+    'F'
+  );
+  // Bowl base stand bar
+  doc.roundedRect(
+    x + size * 0.36,
+    y + size * 0.79,
+    size * 0.28,
+    size * 0.055,
+    size * 0.025,
+    size * 0.025,
+    'F'
+  );
 };
 
 /**
